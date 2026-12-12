@@ -84,7 +84,7 @@ function build(){
         if(type===2)return String(intr?d.getDate():d.getUTCDate());
         return d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}},
     localization:{timeFormatter:t=>fmtT(t,isIntra(S.tf)),priceFormatter:v=>v>=1000?Math.round(v).toLocaleString('en-US'):(+v.toPrecision(5)).toString()},
-    crosshair:{mode:0},kineticScroll:{touch:true,mouse:false},handleScale:{axisPressedMouseMove:{time:true,price:true}}});
+    crosshair:{mode:0},kineticScroll:{touch:true,mouse:false},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},handleScale:{axisPressedMouseMove:{time:true,price:true}}});
   bands=[];
   if(S.ind.rain){
     for(let b=8;b>=-1;b--){const col=b<0?p.bg:blend(BC[b],p.bg,dark.matches?.34:.42);
@@ -186,8 +186,8 @@ async function setTf(tf){
 $('tfs').addEventListener('click',e=>{const t=e.target.closest('button');if(t)setTf(t.dataset.tf)});
 $('bLog').setAttribute('aria-pressed',S.log);
 $('bLog').onclick=()=>{S.log=!S.log;saveS();$('bLog').setAttribute('aria-pressed',S.log);cs.priceScale().applyOptions({mode:S.log?1:0})};
-$('bFit').onclick=()=>{chart.timeScale().fitContent();cs.priceScale().applyOptions({autoScale:true})};
-$('bNow').onclick=()=>{view();cs.priceScale().applyOptions({autoScale:true})};
+$('bFit').onclick=()=>{chart.timeScale().fitContent();setAutoY(true)};
+$('bNow').onclick=()=>{view();setAutoY(true)};
 $('pbtn').onclick=()=>{const o=$('panel').classList.toggle('open');$('pbtn').setAttribute('aria-expanded',o)};
 $('pl').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(!li)return;const i=+li.dataset.i,it=det.list[+li.dataset.k];if(it&&it.act){openScen(it,0,true)}else{chart.timeScale().setVisibleLogicalRange({from:i-70,to:i+25})}if(innerWidth<900){$('panel').classList.remove('open');$('pbtn').setAttribute('aria-expanded',false)}});
 dark.addEventListener('change',()=>{const r=chart.timeScale().getVisibleLogicalRange();build();setData();if(r)chart.timeScale().setVisibleLogicalRange(r)});
@@ -208,6 +208,16 @@ setInterval(()=>{if(!document.hidden)tick()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastOk>55000)tick()});
 
 
+
+
+// ---------- free vertical panning (TradingView-style: dragging up/down turns auto-scale off) ----------
+function setAutoY(on){cs.priceScale().applyOptions({autoScale:on});$('bAuto').setAttribute('aria-pressed',on)}
+let pd=null;
+$('chart').addEventListener('pointerdown',e=>{pd={x:e.clientX,y:e.clientY}},true);
+addEventListener('pointerup',()=>{pd=null},true);addEventListener('pointercancel',()=>{pd=null},true);
+$('chart').addEventListener('pointermove',e=>{if(!pd)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;
+  if(Math.abs(dy)>6&&Math.abs(dy)>Math.abs(dx)*0.5&&cs.priceScale().options().autoScale)setAutoY(false)},true);
+$('bAuto').onclick=()=>setAutoY(!cs.priceScale().options().autoScale);
 
 // ---------- scenarios & ghost candles ----------
 const BASE={'Ascending triangle':64,'Descending triangle':36,'Symmetrical triangle':50,'Rising wedge':38,'Falling wedge':66,'Rising channel':58,'Falling channel':42};
@@ -250,7 +260,7 @@ function openScen(it,pick,move){
   zs.forEach(o=>scPl.push(cs.createPriceLine({price:o.tgt,color:o.dir>0?'#26a69a':'#ef5350',lineWidth:1,lineStyle:3,axisLabelVisible:true,title:o.p+'% '+(o.dir>0?'▲':'▼')})));
   $('sc').hidden=false;$('scT').textContent=it.name+' · '+S.tf;
   $('scB').innerHTML=zs.map((o,k)=>`<button data-k="${k}" aria-pressed="${k===SEL.pick}"><span style="color:${o.dir>0?'var(--up)':'var(--dn)'}">${o.dir>0?'▲':'▼'}</span><span>${esc(o.lab)}<br><small style="margin:0;font-size:12px">${o.trig!=null?'after a close '+(o.dir>0?'above ':'below ')+esc(fmt(o.trig))+' · ':''}target ${esc(fmt(o.tgt))} (${((o.tgt/px-1)*100).toFixed(1)}%)</small></span><span class="pc">${o.p}%</span><span class="bar"><i style="width:${o.p}%;background:${o.dir>0?'var(--up)':'var(--dn)'}"></i></span></button>`).join('');
-  if(move){chart.timeScale().setVisibleLogicalRange({from:n-Math.max(60,H*3),to:n+H+6});cs.priceScale().applyOptions({autoScale:true})}
+  if(move){chart.timeScale().setVisibleLogicalRange({from:n-Math.max(60,H*3),to:n+H+6});setAutoY(true)}
   if(innerWidth<900){$('panel').classList.remove('open');$('pbtn').setAttribute('aria-expanded',false)}
 }
 function reopen(){const it=det&&det.list.find(x=>x.act&&x.name===SEL.name&&x.cat===SEL.cat);if(it)openScen(it,SEL.pick,false);else{clearScen();$('sc').hidden=true;SEL=null}}
