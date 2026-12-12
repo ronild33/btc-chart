@@ -267,23 +267,54 @@ function reopen(){const it=det&&det.list.find(x=>x.act&&x.name===SEL.name&&x.cat
 $('scB').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b||!SEL)return;const it=det.list.find(x=>x.act&&x.name===SEL.name&&x.cat===SEL.cat);if(it)openScen(it,+b.dataset.k,false)});
 $('scX').onclick=()=>{clearScen();$('sc').hidden=true;SEL=null};
 
-// ---------- price alerts (served by the laptop service) ----------
-let AL={ok:false,alerts:[],topic:''};
-async function api(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
-async function loadAlerts(){try{const j=await api('api/alerts');AL={ok:true,...j}}catch(e){AL.ok=false}renderAlerts();drawAlerts()}
+// ---------- price alerts (stored in GitHub, checked by GitHub Actions, pushed via ntfy) ----------
+const CF={repo:'',tok:'',top:''};
+try{Object.assign(CF,JSON.parse(localStorage.getItem('btcapp.alerts')||'{}'))}catch(e){}
+if(!CF.repo){const m=location.hostname.match(/^([^.]+)\.github\.io$/);CF.repo=m?m[1]+'/'+(location.pathname.split('/')[1]||''):'ronild33/btc-chart'}
+const saveCF=()=>{try{localStorage.setItem('btcapp.alerts',JSON.stringify(CF))}catch(e){}};
+let AL={ok:false,alerts:[],sha:null,err:''};
+const b64e=s=>btoa(unescape(encodeURIComponent(s))),b64d=s=>decodeURIComponent(escape(atob(s.replace(/\n/g,''))));
+async function gh(method,body){
+  const r=await fetch(`https://api.github.com/repos/${CF.repo}/contents/alerts.json`+(method==='GET'?'?t='+Date.now():''),{method,cache:'no-store',
+    headers:{Accept:'application/vnd.github+json',...(CF.tok?{Authorization:'Bearer '+CF.tok}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+  if(!r.ok){const t=await r.text().catch(()=>'');throw new Error(r.status+(r.status===401?' – token invalid':r.status===403?' – token lacks permission':r.status===404?' – repository or alerts.json not found':'')+(t&&r.status>=500?'':''))}
+  return r.json();
+}
+async function loadAlerts(){
+  if(!CF.repo){renderAlerts();return}
+  try{const j=await gh('GET');const d=JSON.parse(b64d(j.content));AL={ok:true,alerts:d.alerts||[],sha:j.sha,lastCheck:d.lastCheck,lastPrice:d.lastPrice,err:''}}
+  catch(e){AL.ok=false;AL.err=e.message}
+  renderAlerts();drawAlerts();
+}
+async function editAlerts(fn){
+  if(!CF.tok){AL.err='Add your GitHub token in Setup first.';renderAlerts();$('aSet').open=true;return}
+  for(let k=0;k<3;k++){
+    try{const j=await gh('GET');const d=JSON.parse(b64d(j.content));d.alerts=fn(d.alerts||[]);
+      const r=await gh('PUT',{message:'Update price alerts [skip ci]',content:b64e(JSON.stringify(d,null,1)),sha:j.sha});
+      AL={ok:true,alerts:d.alerts,sha:r.content.sha,lastCheck:d.lastCheck,lastPrice:d.lastPrice,err:''};break}
+    catch(e){AL.err=e.message;if(!/^409|^422/.test(e.message))break}
+  }
+  renderAlerts();drawAlerts();
+}
 function renderAlerts(){
-  const ok=AL.ok;['aP','aM','aAdd','aTest'].forEach(id=>$(id).disabled=!ok);$('aTop').textContent=AL.topic||'–';
-  $('aS').textContent=ok?`Service running · last check ${AL.lastCheck?new Date(AL.lastCheck).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'–'}${AL.lastPrice?' at '+fmt(AL.lastPrice):''}${AL.ntfyError?' · phone push failed: '+AL.ntfyError:''}`
-    :'Alerts need the BTC Chart service on your laptop. Run "Setup alerts service.cmd" once in the btc-chart folder.';
-  $('aL').innerHTML=(AL.alerts||[]).slice().sort((a,b)=>b.price-a.price).map(a=>`<li class="${a.done?'done':''}"><span>🔔 <b>${esc(fmt(a.price))}</b> · ${a.mode==='every'?'every touch':'once'}${a.fired?' · fired '+a.fired+'×':''}${a.done?' · done':''}</span><button data-id="${esc(a.id)}" aria-label="Delete alert">✕</button></li>`).join('')||(ok?'<li><span style="color:var(--mut)">No alerts yet.</span></li>':'');
+  const ready=!!(CF.tok&&CF.repo);['aP','aM','aAdd'].forEach(id=>$(id).disabled=!ready);
+  $('aS').textContent=AL.err?'⚠ '+AL.err:!ready?'Finish Setup below to add alerts (once per device).':
+    `Cloud alerts · GitHub checked ${AL.lastCheck?new Date(AL.lastCheck).toLocaleString(undefined,{hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'}):'– (not yet)'}${AL.lastPrice?' at '+fmt(AL.lastPrice):''}`;
+  $('aL').innerHTML=(AL.alerts||[]).slice().sort((a,b)=>b.price-a.price).map(a=>`<li class="${a.done?'done':''}"><span>🔔 <b>${esc(fmt(a.price))}</b> · ${a.mode==='every'?'every touch':'once'}${a.fired?' · fired '+a.fired+'×':''}${a.done?' · done':''}</span><button data-id="${esc(a.id)}" aria-label="Delete alert">✕</button></li>`).join('')||(AL.ok?'<li><span style="color:var(--mut)">No alerts yet.</span></li>':'');
+  $('sTop').value=CF.top||'';$('sRepo').value=CF.repo||'';$('sTok').value=CF.tok?'••••••••':'';
 }
 function drawAlerts(){if(!cs)return;for(const p of alPl)cs.removePriceLine(p);alPl=[];for(const a of AL.alerts||[])if(!a.done)alPl.push(cs.createPriceLine({price:a.price,color:'#d97757',lineWidth:1,lineStyle:1,axisLabelVisible:true,title:'🔔'}))}
-async function saveAlerts(list){try{const j=await api('api/alerts',{alerts:list.map(a=>({id:a.id,price:a.price,mode:a.mode}))});AL={ok:true,...j}}catch(e){AL.ok=false}renderAlerts();drawAlerts()}
-$('aAdd').onclick=()=>{const p=parseFloat($('aP').value);if(!(p>0))return;$('aP').value='';saveAlerts([...(AL.alerts||[]),{id:Date.now().toString(36),price:p,mode:$('aM').value}])};
+$('aAdd').onclick=()=>{const p=parseFloat($('aP').value);if(!(p>0))return;$('aP').value='';const cur=daily.length?daily[daily.length-1].c:p,now=new Date().toISOString();
+  editAlerts(l=>[...l,{id:Date.now().toString(36),price:p,mode:$('aM').value,created:now,since:Date.now(),side:p>cur?'up':'down',armed:true,done:false,fired:0}])};
 $('aP').addEventListener('keydown',e=>{if(e.key==='Enter')$('aAdd').click()});
-$('aL').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b)saveAlerts((AL.alerts||[]).filter(a=>a.id!==b.dataset.id))});
-$('aTest').onclick=async()=>{$('aS').textContent='Sending test…';try{const j=await api('api/test',{});$('aS').textContent=j.sent?'Test sent – check your phone.':'Test failed: '+(j.error||'unknown')}catch(e){$('aS').textContent='Service not reachable.'}};
-setInterval(()=>{if(!document.hidden)loadAlerts()},30000);
+$('aL').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(b){const id=b.dataset.id;editAlerts(l=>l.filter(a=>a.id!==id))}});
+$('sGen').onclick=()=>{const c='abcdefghijkmnpqrstuvwxyz23456789';$('sTop').value='btc-chart-'+Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>c[x%c.length]).join('')};
+$('sSave').onclick=()=>{CF.top=$('sTop').value.trim();CF.repo=$('sRepo').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/\/$/,'');const t=$('sTok').value.trim();if(t&&!t.startsWith('••'))CF.tok=t;saveCF();AL.err='';loadAlerts();$('aS').textContent='Saved.'};
+$('aTest').onclick=async()=>{const t=($('sTop').value||CF.top).trim();if(!t){$('aS').textContent='Enter your ntfy topic first.';return}
+  try{const r=await fetch('https://ntfy.sh/'+encodeURIComponent(t),{method:'POST',body:'Test from BTC Chart – notifications work.',headers:{Title:'BTC Chart'}});$('aS').textContent=r.ok?'Test sent – check your phone.':'Test failed: HTTP '+r.status}catch(e){$('aS').textContent='Test failed: '+e.message}};
+// prefill topic from the laptop service if this is the laptop app
+if(!CF.top)fetch('api/alerts',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.topic&&!CF.top){CF.top=j.topic;saveCF();renderAlerts()}}).catch(()=>{});
+setInterval(()=>{if(!document.hidden&&$('panel').offsetParent!==null)loadAlerts()},120000);
 
 // ---------- Analyse with Claude ----------
 const ALLP={sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:1,cross:1,div:1,eng:1,ham:1,star:1};

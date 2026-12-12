@@ -1,0 +1,32 @@
+name: price-alerts
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: price-alerts
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check alerts
+        run: node alert-check.mjs
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      - name: Save alert state
+        run: |
+          if [ -f .changed ]; then
+            git config user.name "btc-alerts"
+            git config user.email "btc-alerts@users.noreply.github.com"
+            git add alerts.json
+            git commit -m "Alert fired [skip ci]"
+            git push || (git pull --rebase && git push)
+          fi

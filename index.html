@@ -104,10 +104,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <div class="arow"><input id="aP" type="number" inputmode="decimal" step="any" placeholder="Price, e.g. 46000" aria-label="Alert price"><select id="aM" aria-label="Alert mode"><option value="once">Once</option><option value="every">Every touch</option></select><button id="aAdd">Add</button></div>
 <ul id="aL"></ul>
 <p id="aS"></p>
-<details id="aSet"><summary>Phone setup</summary>
-<ol><li>Install the free <b>ntfy</b> app (Play Store / App Store).</li><li>Tap <b>+</b> → Subscribe to topic, server <b>ntfy.sh</b>, topic:<br><code id="aTop">–</code></li><li>Tap <b>Send test</b> below.</li></ol>
-<div class="arow"><button id="aTest">Send test</button></div>
-<p class="note2">Alerts are watched by the BTC Chart service on this laptop every 20 s, using 1-minute highs and lows, so wicks count. Nothing fires while the laptop is off or asleep.</p>
+<details id="aSet"><summary>Setup (once per device)</summary>
+<ol>
+<li>Phone: install the free <b>ntfy</b> app → <b>+</b> → subscribe to your topic (server ntfy.sh).</li>
+<li>Topic: <span class="arow" style="padding:0;margin:4px 0"><input id="sTop" placeholder="btc-chart-…" autocomplete="off"><button id="sGen" type="button">New</button></span></li>
+<li>GitHub repository: <span class="arow" style="padding:0;margin:4px 0"><input id="sRepo" placeholder="ronild33/btc-chart" autocomplete="off"></span></li>
+<li>GitHub access token (Contents read &amp; write on this repo only): <span class="arow" style="padding:0;margin:4px 0"><input id="sTok" type="password" placeholder="github_pat_…" autocomplete="off"></span></li>
+</ol>
+<div class="arow"><button id="sSave" type="button">Save</button><button id="aTest" type="button">Send test</button></div>
+<p class="note2">Alerts are saved in your GitHub repository and checked by GitHub about every 5 minutes against 1-minute highs and lows, so a touch between checks still counts. Notifications can arrive a few minutes late. Works with the laptop off. The token and topic stay on this device.</p>
 </details>
 </div>
 
