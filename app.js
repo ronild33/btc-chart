@@ -281,7 +281,7 @@ async function gh(method,body){
   return r.json();
 }
 async function loadAlerts(){
-  if(!CF.repo){renderAlerts();return}
+  if(!CF.repo||!CF.tok){renderAlerts();return}
   try{const j=await gh('GET');const d=JSON.parse(b64d(j.content));AL={ok:true,alerts:d.alerts||[],sha:j.sha,lastCheck:d.lastCheck,lastPrice:d.lastPrice,err:''}}
   catch(e){AL.ok=false;AL.err=e.message}
   renderAlerts();drawAlerts();
