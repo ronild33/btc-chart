@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BTC Chart</title>
+<meta name="claude:search" content="A TradingView-style Bitcoin chart app with live BTC/USDT candles from 1 hour to 3 months, rainbow log-regression bands, volume, moving averages and RSI. It detects and draws a dozen classic chart and candlestick patterns, lists them, and can be installed on phone and laptop. Also called a BTC trading chart or crypto charting app.">
+<meta name="theme-color" content="#131722">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="BTC Chart">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#131722);--bg2:light-dark(#f4f5f8,#1e222d);--ink:light-dark(#131722,#d1d4dc);--mut:light-dark(#6a6f7d,#868b98);--line:light-dark(#e0e3eb,#2a2e39);--up:#26a69a;--dn:#ef5350;--acc:#2962ff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:grid;grid-template-rows:auto auto 1fr;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body>
+
+<style>
+#top{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
+#top h1{font-size:15px;margin:0;font-weight:700;white-space:nowrap}
+#px{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+#chg{font-variant-numeric:tabular-nums;font-weight:600}
+#st{margin-left:auto;font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px;white-space:nowrap}
+#st i{width:8px;height:8px;border-radius:50%;background:var(--mut);display:inline-block}
+#st.on i{background:var(--up);box-shadow:0 0 0 3px color-mix(in srgb,var(--up) 25%,transparent)}
+@media(max-width:520px){#top h1{display:none}#px{font-size:17px}#chg{font-size:12px}#st{font-size:11px}#top{gap:8px;padding:6px 10px}}
+#abtn{min-height:40px;padding:0 12px;border-radius:6px;font-weight:600;background:#d97757;color:#fff;white-space:nowrap}
+@media(max-width:520px){#abtn{padding:0 9px;font-size:13px}}
+#pbtn{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:6px;font-weight:600}
+</style>
+<header id="top">
+<h1>BTC/USDT</h1><span id="px">–</span><span id="chg"></span>
+<span id="st"><i></i><span id="stt">Loading…</span></span>
+<button id="abtn">Analyse with Claude</button>
+<button id="pbtn" aria-expanded="false" aria-controls="panel">Patterns</button>
+</header>
+
+<style>
+#bar{display:flex;gap:2px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+#bar::-webkit-scrollbar{display:none}
+#bar button{min-height:40px;min-width:40px;padding:0 9px;border-radius:6px;font-weight:600;color:var(--mut);flex:none}
+#bar button[aria-pressed=true]{color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+#bar .sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex:none}
+</style>
+<nav id="bar" aria-label="Chart controls">
+<span id="tfs" style="display:contents"></span><span class="sep"></span>
+<button id="bLog" aria-pressed="true">Log</button><button id="bFit">Fit</button><button id="bNow">Latest</button>
+</nav>
+
+<style>
+#main{display:grid;grid-template-columns:minmax(0,1fr);position:relative;min-height:0}
+@media(min-width:900px){#main{grid-template-columns:minmax(0,1fr) 320px}}
+#cw{position:relative;min-height:0}
+#chart{position:absolute;inset:0}
+#lg{position:absolute;left:10px;top:6px;z-index:3;font-size:12px;line-height:1.5;pointer-events:none;font-variant-numeric:tabular-nums;max-width:calc(100% - 90px)}
+#lg b{font-weight:700}#lg .bd{display:inline-block;padding:0 5px;border-radius:3px;color:#fff;font-weight:600}
+#msg{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:4;background:var(--bg2);border:1px solid var(--line);padding:12px 16px;border-radius:8px;max-width:86%;text-align:center;display:none}
+#sc{position:absolute;left:8px;bottom:34px;z-index:5;width:min(380px,calc(100% - 80px));background:color-mix(in srgb,var(--bg) 92%,transparent);border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+#sc .sch{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+#sc .sch button{min-width:36px;min-height:36px;font-size:16px}
+#scB{display:grid;gap:6px}
+#scB button{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:8px;min-height:44px}
+#scB button[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+#scB .pc{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+#scB .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--line);overflow:hidden}#scB .bar i{display:block;height:100%}
+#sc small{display:block;color:var(--mut);font-size:11px;margin-top:6px}
+#panel{border-left:1px solid var(--line);overflow:auto;background:var(--bg);display:none}
+@media(min-width:900px){#panel{display:block}}
+@media(max-width:899px){#panel.open{display:block;position:absolute;left:0;right:0;bottom:0;max-height:62%;z-index:6;border-top:1px solid var(--line);border-left:0;box-shadow:0 -8px 24px rgba(0,0,0,.25);border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom)}}
+#panel h2{font-size:12px;font-weight:700;color:var(--mut);margin:14px 14px 6px;text-transform:none}
+.tg{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;padding:0 10px}
+.tg label{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 4px;font-size:13px;cursor:pointer}
+.tg input{width:18px;height:18px;accent-color:var(--acc)}
+#bias{margin:4px 14px 0;font-size:13px}
+#pl{list-style:none;margin:0;padding:0 6px 16px}
+#pl li{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:start;padding:8px;border-radius:6px;cursor:pointer}
+#pl li:hover{background:var(--bg2)}
+#pl i{width:10px;height:10px;border-radius:50%;margin-top:4px}
+#pl b{font-weight:600}#pl small{display:block;color:var(--mut);font-size:12px}
+#pl li.old{opacity:.55}#pl li.hd{cursor:default;font-size:12px;font-weight:700;color:var(--mut);padding-top:14px}
+#pl small+small{margin-top:3px}
+#pl time{font-size:12px;color:var(--mut);white-space:nowrap}
+.arow{display:flex;gap:6px;padding:0 14px}.arow input,.arow select{min-height:40px;font-size:16px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 8px}.arow input{flex:1;width:0}
+.arow button{min-height:40px;padding:0 14px;border-radius:6px;background:var(--acc);color:#fff;font-weight:600}
+#aL{list-style:none;margin:8px 0 0;padding:0 14px}#aL li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+#aL button{min-width:36px;min-height:36px;color:var(--mut)}#aL .done{opacity:.55}
+#aS{font-size:12px;color:var(--mut);padding:0 14px;margin:6px 0}
+#aSet{padding:0 14px 8px;font-size:13px}#aSet summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:600}#aSet ol{padding-left:18px;margin:4px 0 8px}#aSet code{font-size:13px;user-select:all;word-break:break-all}#aSet .arow{padding:0}
+.note2{font-size:11px;color:var(--mut)}
+.foot{font-size:11px;color:var(--mut);padding:0 14px 16px}
+</style>
+<main id="main">
+<div id="cw"><div id="chart"></div><div id="lg"></div><div id="msg"></div>
+<div id="sc" hidden><div class="sch"><b id="scT"></b><button id="scX" aria-label="Close scenarios">✕</button></div><div id="scB"></div><small>Rough odds: textbook pattern statistics adjusted for the trend on this timeframe. Not a forecast.</small></div></div>
+<aside id="panel" aria-label="Patterns and indicators">
+<h2>Active patterns – what they point to</h2>
+<p id="bias"></p>
+<ul id="pl"></ul>
+<h2>Price alerts → phone</h2>
+<div id="al">
+<div class="arow"><input id="aP" type="number" inputmode="decimal" step="any" placeholder="Price, e.g. 46000" aria-label="Alert price"><select id="aM" aria-label="Alert mode"><option value="once">Once</option><option value="every">Every touch</option></select><button id="aAdd">Add</button></div>
+<ul id="aL"></ul>
+<p id="aS"></p>
+<details id="aSet"><summary>Phone setup</summary>
+<ol><li>Install the free <b>ntfy</b> app (Play Store / App Store).</li><li>Tap <b>+</b> → Subscribe to topic, server <b>ntfy.sh</b>, topic:<br><code id="aTop">–</code></li><li>Tap <b>Send test</b> below.</li></ol>
+<div class="arow"><button id="aTest">Send test</button></div>
+<p class="note2">Alerts are watched by the BTC Chart service on this laptop every 20 s, using 1-minute highs and lows, so wicks count. Nothing fires while the laptop is off or asleep.</p>
+</details>
+</div>
+
+<h2>Indicators</h2>
+<div class="tg" id="ti"></div>
+<h2>Patterns</h2>
+<div class="tg" id="tp"></div>
+<div class="tg"><label style="grid-column:1/-1"><input type="checkbox" id="hist">Also show past patterns (faded)</label></div>
+
+<p class="foot">Data: Binance BTC/USDT, refreshed every 60 s; daily history before Aug 2017 from Coin Metrics (close only). Only patterns live at the latest candle are shown: still forming, or broken in the last 15 candles with the target not yet reached. Dashed arrows project each scenario forward. Patterns are found by fixed rules and are not trading advice.</p>
+</aside>
+</main>
+
+
+<style>
+#dlg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px}
+#dlg.open{display:flex}
+#dlg .box{background:var(--bg);border:1px solid var(--line);border-radius:12px;width:min(640px,100%);max-height:90dvh;display:flex;flex-direction:column;gap:10px;padding:16px}
+#dlg h3{margin:0;font-size:17px}
+#dlg p{margin:0;font-size:13px;color:var(--mut)}
+#dlg textarea{flex:1;min-height:180px;width:100%;font:12px/1.45 ui-monospace,Consolas,monospace;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+#dlg input{width:100%;font-size:15px;min-height:40px;padding:0 10px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+#dlg .row{display:flex;flex-wrap:wrap;gap:8px}
+#dlg .row button{min-height:42px;padding:0 14px;border-radius:8px;font-weight:600;border:1px solid var(--line)}
+#dlg .row .pri{background:#d97757;color:#fff;border-color:#d97757}
+#dlg #dst{font-size:13px;color:var(--up);min-height:18px}
+</style>
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="box">
+<h3 id="dlgT">Analyse with Claude</h3>
+<p>Snapshot of all timeframes (1h to 3M): price, indicators, active patterns, triggers and targets. It is copied for you – paste it in the chat.</p>
+<textarea id="snap" readonly></textarea>
+<label style="font-size:13px;color:var(--mut)">Your Claude chat link (paste once from the address bar of your chat)<input id="clink" type="url" placeholder="https://claude.ai/chat/…"></label>
+<div class="row"><button class="pri" id="goChat">Copy &amp; open my chat</button><button id="goNew">Copy &amp; open new chat</button><button id="cpy">Copy only</button><button id="cls">Close</button></div>
+<div id="dst" aria-live="polite"></div>
+</div></div>
+
+<script src="lightweight-charts.js"></script>
+<script src="hist.js"></script>
+<script src="patterns.js"></script>
+<script src="app.js"></script>
+</body></html>

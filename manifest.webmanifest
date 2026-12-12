@@ -1,0 +1,2 @@
+{"name":"BTC Chart","short_name":"BTC Chart","description":"Live Bitcoin chart with rainbow bands and pattern detection","start_url":"./","scope":"./","display":"standalone","orientation":"any","background_color":"#131722","theme_color":"#131722",
+"icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
