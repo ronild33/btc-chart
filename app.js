@@ -71,7 +71,7 @@ const pal=()=>dark.matches?{bg:'#131722',ink:'#d1d4dc',grid:'#1e222d',line:'#2a2
 const hx=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
 const blend=(c,bg,a)=>{const x=hx(c),y=hx(bg);return'rgb('+x.map((v,k)=>Math.round(y[k]+(v-y[k])*a)).join(',')+')'};
 const fmtT=(sec,withTime)=>{const d=new Date(sec*1000);return withTime?d.toLocaleString(undefined,{day:'numeric',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})};
-let mods=[],gs,scOvl=[],scPl=[],alPl=[],SEL=null,chart,cs,vs,m50,m200,rs,bands=[],ovl=[],rsiOvl=[],plines=[],mk,bars=[],idx=new Map(),det=null;
+let LEG=[],mods=[],gs,scOvl=[],scPl=[],alPl=[],SEL=null,chart,cs,vs,m50,m200,rs,bands=[],ovl=[],rsiOvl=[],plines=[],mk,bars=[],idx=new Map(),det=null;
 function build(){
   const p=pal();if(chart)chart.remove();
   chart=LW.createChart($('chart'),{autoSize:true,
@@ -93,15 +93,17 @@ function build(){
   }
   vs=S.ind.vol?chart.addSeries(LW.HistogramSeries,{priceScaleId:'vol',priceFormat:{type:'volume'},priceLineVisible:false,lastValueVisible:false}):null;
   if(vs)chart.priceScale('vol').applyOptions({scaleMargins:{top:.82,bottom:0}});
-  m200=S.ind.ma?chart.addSeries(LW.LineSeries,{color:'#e8b730',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}):null;
-  m50=S.ind.ma?chart.addSeries(LW.LineSeries,{color:'#2962ff',lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}):null;
-  mods=[];const ml=(key,col,w,dash,title)=>{const x=chart.addSeries(LW.LineSeries,{color:col,lineWidth:w,lineStyle:dash||0,priceLineVisible:false,lastValueVisible:!!title,title:title||'',crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null});mods.push({key,s:x});return x};
-  if(S.mod.pl){ml('plS','#26a69a',2,2,'PL support');ml('plT','#ef5350',2,2,'PL tops')}
-  if(S.mod.w200&&!S.mod.bear)ml('w200','#c77dff',3,0,'200W');
-  if(S.mod.bear){ml('wk200','#ef5350',2,0,'200W');ml('wk300','#b388ff',2,0,'300W');ml('wk400','#2ecc71',2,0,'400W')}
-  if(S.mod.mayer){ml('may08','#26a69a',1,1,'0.8×');ml('may1','#8a8f99',1,1,'200D');ml('may24','#ef5350',1,1,'2.4×')}
-  if(S.mod.grm){ml('g16','#f5a623',1,0,'1.6×');ml('g2','#ef6b2b',1,0,'2×');ml('g3','#d93a2b',1,0,'3×')}
-  if(S.mod.pi){ml('pi111','#ff9f43',2,0,'111D');ml('pi350','#2ecc71',2,0,'2×350D')}
+  LEG=[];const U={'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf];
+  m200=S.ind.ma?chart.addSeries(LW.LineSeries,{color:'#e8b730',lineWidth:2,priceLineVisible:false,lastValueVisible:true,title:'200-'+U+' MA',crosshairMarkerVisible:false}):null;
+  m50=S.ind.ma?chart.addSeries(LW.LineSeries,{color:'#2962ff',lineWidth:1,priceLineVisible:false,lastValueVisible:true,title:'50-'+U+' MA',crosshairMarkerVisible:false}):null;
+  if(m50){LEG.push({s:m50,name:'',col:'#2962ff',ma:50},{s:m200,name:'',col:'#e8b730',ma:200})}
+  mods=[];const ml=(key,col,w,dash,title)=>{const x=chart.addSeries(LW.LineSeries,{color:col,lineWidth:w,lineStyle:dash||0,priceLineVisible:false,lastValueVisible:!!title,title:title||'',crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null});mods.push({key,s:x});if(title)LEG.push({s:x,name:title,col});return x};
+  if(S.mod.pl){ml('plS','#26a69a',2,2,'Power-law support');ml('plT','#ef5350',2,2,'Power-law tops')}
+  if(S.mod.w200&&!S.mod.bear)ml('w200','#c77dff',3,0,'200-week MA');
+  if(S.mod.bear){ml('wk200','#ef5350',2,0,'200-week MA');ml('wk300','#b388ff',2,0,'300-week MA');ml('wk400','#2ecc71',2,0,'400-week MA')}
+  if(S.mod.mayer){ml('may08','#26a69a',1,1,'Mayer 0.8× (200-day MA)');ml('may1','#8a8f99',1,1,'200-day MA');ml('may24','#ef5350',1,1,'Mayer 2.4× (200-day MA)')}
+  if(S.mod.grm){ml('g16','#f5a623',1,0,'350-day MA ×1.6');ml('g2','#ef6b2b',1,0,'350-day MA ×2');ml('g3','#d93a2b',1,0,'350-day MA ×3')}
+  if(S.mod.pi){ml('pi111','#ff9f43',2,0,'Pi Cycle: 111-day MA');ml('pi350','#2ecc71',2,0,'Pi Cycle: 350-day MA ×2')}
   cs=chart.addSeries(LW.CandlestickSeries,{upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
   mk=LW.createSeriesMarkers(cs,[]);cs.priceScale().applyOptions({scaleMargins:{top:0.06,bottom:0.08}});gs=chart.addSeries(LW.CandlestickSeries,{priceLineVisible:false,lastValueVisible:false,upColor:'rgba(38,166,154,.32)',downColor:'rgba(239,83,80,.32)',borderVisible:false,wickUpColor:'rgba(38,166,154,.45)',wickDownColor:'rgba(239,83,80,.45)'});cs.priceScale().applyOptions({mode:S.log?1:0});
   rs=null;if(S.ind.rsi){rs=chart.addSeries(LW.LineSeries,{color:'#9c6ade',lineWidth:1,priceLineVisible:false,lastValueVisible:true,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})},1);
@@ -112,7 +114,9 @@ function build(){
   chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
 }
 const sec=t=>Math.floor(t/1000);
-function setData(){
+function maTitles(){const U={'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf];
+  for(const L of LEG)if(L.ma){L.name=L.ma+'-'+U+' MA';L.hide=L.ma===200&&S.tf==='1W'&&S.mod.bear;L.s.applyOptions({title:L.name,visible:!L.hide})}}
+function setData(){maTitles();
   bars=getBars(S.tf);idx=new Map(bars.map((b,i)=>[sec(b.t),i]));
   const cd=bars.map(b=>({time:sec(b.t),open:b.o,high:b.h,low:b.l,close:b.c}));if(bars.length)for(let k=1;k<=80;k++)cd.push({time:sec(futT(k))});cs.setData(cd);
   if(vs)vs.setData(bars.map(b=>({time:sec(b.t),value:b.v,color:b.c>=b.o?'rgba(38,166,154,.45)':'rgba(239,83,80,.45)'})));
@@ -197,7 +201,14 @@ function legend(param){
   $('lg').innerHTML=`<b>BTC/USDT · ${esc(S.tf)}</b> <span style="color:var(--mut)">${esc(fmtT(sec(b.t),isIntra(S.tf)))}</span><br>`+
     (b.s?`C <b>${esc(fmt(b.c))}</b> `:`O ${esc(fmt(b.o))} H ${esc(fmt(b.h))} L ${esc(fmt(b.l))} C <b>${esc(fmt(b.c))}</b> `)+
     `<span style="color:${ch>=0?'var(--up)':'var(--dn)'}">${ch>=0?'+':''}${ch.toFixed(2)}%</span>`+(b.v?` · Vol ${esc(fmtV(b.v))}`:'')+
-    (S.ind.rain?`<br>Trend ${esc(fmt(10**mid(b.t)))} · <span class="bd" style="background:${BC[bi]}">${esc(BN[bi])}</span>`:'<br>')+(modelText(b.t,b.c)?' '+esc(modelText(b.t,b.c)):'')+(r&&r.value!=null?` · RSI ${r.value.toFixed(1)}`:'');
+    (S.ind.rain?`<br>Trend ${esc(fmt(10**mid(b.t)))} · <span class="bd" style="background:${BC[bi]}">${esc(BN[bi])}</span>`:'<br>')+(modelText(b.t,b.c)?' '+esc(modelText(b.t,b.c)):'')+legKey(param,i)+(r&&r.value!=null?` · RSI ${r.value.toFixed(1)}`:'');
+}
+function legKey(param,i){
+  if(!LEG.length)return'';const t=sec(bars[i].t);
+  const it=LEG.filter(L=>!L.hide).map(L=>{let v=param&&param.seriesData?param.seriesData.get(L.s):null;v=v&&v.value!=null?v.value:null;
+    if(v==null){const d=L.s.data();for(let k=d.length-1;k>=0;k--){if(d[k].time<=t&&d[k].value!=null){v=d[k].value;break}}}
+    return v==null?'':`<span style="white-space:nowrap"><i style="display:inline-block;width:10px;height:3px;background:${L.col};vertical-align:middle;margin-right:4px"></i>${esc(L.name)} ${esc(fmt(v))}</span>`}).filter(Boolean);
+  return it.length?'<br>'+it.join(' &nbsp; '):'';
 }
 function header(){
   const d=daily,last=d[d.length-1],prev=d[d.length-2];if(!last)return;
