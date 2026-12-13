@@ -6,6 +6,19 @@ const A=-16.456483779094803,B=5.673759833501446,LO=-0.70,BW=(1.22-LO)/9;
 const BN=["Fire sale","Strong buy","Accumulate","Still cheap","Fair value","Hold","Heating up","Overheated","Bubble peak"];
 const BC=["#2b59c3","#1fa3c9","#2fb36b","#9ccc3d","#f2d43a","#f5a623","#ef6b2b","#d93a2b","#a3162d"];
 const mid=t=>A+B*Math.log10(Math.max(30,(t-G)/DAY));
+const RBWIN={'1h':720,'4h':540,'8h':540,'12h':730,'1D':1095};
+let RB={long:true,mid,LO,BW,from:-Infinity};
+function fitRainbow(){
+  const n=bars.length,N=RBWIN[S.tf];
+  if(S.rainMode==='long'||!N||n<60){RB={long:true,mid,LO,BW,from:-Infinity};return}
+  const w=bars.slice(Math.max(0,n-N)),t0=w[0].t;
+  const X=w.map(b=>(b.t-t0)/DAY),Y=w.map(b=>Math.log10(b.c)),m=X.length,mx=X.reduce((a,b)=>a+b,0)/m,my=Y.reduce((a,b)=>a+b,0)/m;
+  let sxy=0,sxx=0;for(let k=0;k<m;k++){sxy+=(X[k]-mx)*(Y[k]-my);sxx+=(X[k]-mx)**2}const sl=sxx?sxy/sxx:0;
+  const f=t=>my+sl*((t-t0)/DAY-mx);let lo=Infinity,hi=-Infinity;
+  for(const b of w){const rl=Math.log10(b.l)-f(b.t),rh=Math.log10(b.h)-f(b.t);if(rl<lo)lo=rl;if(rh>hi)hi=rh}
+  const pad=(hi-lo)*0.04;RB={long:false,mid:f,LO:lo-pad,BW:(hi-lo+2*pad)/9,from:t0};
+}
+const bandTF=(t,p)=>Math.max(0,Math.min(8,Math.floor((Math.log10(p)-RB.mid(t)-RB.LO)/RB.BW)));
 const bandOf=(t,p)=>Math.max(0,Math.min(8,Math.floor((Math.log10(p)-mid(t)-LO)/BW)));
 const HOSTS=['https://data-api.binance.vision','https://api.binance.com','https://api1.binance.com'];
 const TF={'1h':{api:'1h',ms:36e5,init:160},'4h':{api:'4h',ms:144e5,init:160},'8h':{api:'8h',ms:288e5,init:150},'12h':{api:'12h',ms:432e5,init:150},
@@ -23,8 +36,8 @@ const SPEC={
  grm:[{id:'g16',k:'d',p:350,m:1.6,col:'#f5a623',w:1},{id:'g2',k:'d',p:350,m:2,col:'#ef6b2b',w:1},{id:'g3',k:'d',p:350,m:3,col:'#d93a2b',w:1}],
  pi:[{id:'pi111',k:'d',p:111,m:1,col:'#ff9f43',w:2},{id:'pi350',k:'d',p:350,m:2,col:'#2ecc71',w:2}],
  halv:[{id:'halv',k:'mark',col:'#f5a623',nm:'Halving markers'}]};
-const S={sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}};
-try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{}}catch(e){}
+const S={rainMode:'auto',sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}};
+try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{};if(s.rainMode)S.rainMode=s.rainMode}catch(e){}
 const saveS=()=>{try{localStorage.setItem('btcapp.v1',JSON.stringify(S))}catch(e){}};
 const sp=id=>{for(const g in SPEC)for(const x of SPEC[g])if(x.id===id)return{...x,...(S.sty[id]||{})};return null};
 const UN=()=>({'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf]);
@@ -131,7 +144,8 @@ function setData(){maTitles();
   const c=bars.map(b=>b.c);
   for(const L of LS){const x=sp(L.id);if(x.k!=='bar')continue;const a=PT.sma(c,x.p);L.s.setData(bars.map((b,i)=>a[i]==null?{time:sec(b.t)}:{time:sec(b.t),value:a[i]}))}
   if(rs){const r=PT.rsiOf(c,sp('rsi').p);rs.setData(bars.map((b,i)=>r[i]==null?{time:sec(b.t)}:{time:sec(b.t),value:r[i]}))}
-  for(const {b,s} of bands){const e=b<0?0:b+1;const d=bars.map(x=>({time:sec(x.t),value:10**(mid(x.t)+LO+e*BW)}));if(bars.length)for(let k=1;k<=80;k++){const t=futT(k);d.push({time:sec(t),value:10**(mid(t)+LO+e*BW)})}s.setData(d)}
+  fitRainbow();
+  for(const {b,s} of bands){const e=b<0?0:b+1;const d=bars.map(x=>x.t<RB.from?{time:sec(x.t)}:{time:sec(x.t),value:10**(RB.mid(x.t)+RB.LO+e*RB.BW)});if(bars.length)for(let k=1;k<=(RB.long?80:Math.round(Math.min(80,(RBWIN[S.tf]||80)*0.15)));k++){const t=futT(k);d.push({time:sec(t),value:10**(RB.mid(t)+RB.LO+e*RB.BW)})}s.setData(d)}
   modelData();
   patterns();header();
 }
@@ -198,12 +212,12 @@ function onRange(r){
 function legend(param){
   if(!bars.length){$('lg').innerHTML='';return}
   let i=bars.length-1;if(param&&param.time!=null&&idx.has(param.time))i=idx.get(param.time);
-  const b=bars[i],pc=i?bars[i-1].c:b.o,ch=(b.c/pc-1)*100,bi=bandOf(b.t,b.c);
+  const b=bars[i],pc=i?bars[i-1].c:b.o,ch=(b.c/pc-1)*100,bi=RB.long||b.t>=RB.from?bandTF(b.t,b.c):-1;
   const r=rs&&param&&param.seriesData?param.seriesData.get(rs):null;
   $('lg').innerHTML=`<b>BTC/USDT · ${esc(S.tf)}</b> <span style="color:var(--mut)">${esc(fmtT(sec(b.t),isIntra(S.tf)))}</span><br>`+
     (b.s?`C <b>${esc(fmt(b.c))}</b> `:`O ${esc(fmt(b.o))} H ${esc(fmt(b.h))} L ${esc(fmt(b.l))} C <b>${esc(fmt(b.c))}</b> `)+
     `<span style="color:${ch>=0?'var(--up)':'var(--dn)'}">${ch>=0?'+':''}${ch.toFixed(2)}%</span>`+(b.v?` · Vol ${esc(fmtV(b.v))}`:'')+
-    (S.ind.rain?`<br>Trend ${esc(fmt(10**mid(b.t)))} · <span class="bd" style="background:${BC[bi]}">${esc(BN[bi])}</span>`:'<br>')+(modelText(b.t,b.c)?' '+esc(modelText(b.t,b.c)):'')+legKey(param,i)+(r&&r.value!=null?` · RSI ${r.value.toFixed(1)}`:'');
+    (S.ind.rain&&bi>=0?`<br>${RB.long?'Long-term trend':S.tf+' channel mid'} ${esc(fmt(10**RB.mid(b.t)))} · <span class="bd" style="background:${BC[bi]}">${esc(BN[bi])}</span>`:'<br>')+(modelText(b.t,b.c)?' '+esc(modelText(b.t,b.c)):'')+legKey(param,i)+(r&&r.value!=null?` · RSI ${r.value.toFixed(1)}`:'');
 }
 function legKey(param,i){
   if(!LEG.length)return'';const t=sec(bars[i].t);
@@ -247,6 +261,9 @@ function rowHTML(k,name,on,g){
   if(k==='rsi')name='RSI '+sp('rsi').p;
   if(k==='bear')name='Bear-market lines ('+SPEC.bear.map(d=>sp(d.id).p).join(' / ')+'-week)';
   if(k==='w200')name=sp('w200').p+'-week MA';
+  if(k==='rain'){name='Rainbow bands'+(S.rainMode==='long'?' (long-term)':' (fits timeframe)');const ed2=`<button class="ed" data-e="rain" aria-expanded="${openEd==='rain'}" aria-label="Rainbow settings">✎</button>`;
+    const body2=openEd==='rain'?`<div class="edp"><label style="display:flex;gap:8px;align-items:center;font-size:12px">Bands <select data-rm="1"><option value="auto" ${S.rainMode!=='long'?'selected':''}>Fit each timeframe (1h–1D)</option><option value="long" ${S.rainMode==='long'?'selected':''}>Long-term on all timeframes</option></select></label><span class="note2">1h: last 30 days · 4h: 90 days · 8h: 180 days · 12h: 1 year · 1D: 3 years · 1W–3M: long-term Bitcoin rainbow.</span></div>`:'';
+    return`<div class="lr"><label><input type="checkbox" data-g="rain" ${on?'checked':''}><span class="sws">${sws}</span><span>${esc(name)}</span></label>${ed2}</div>${body2}`}
   const ed=g?`<button class="ed" data-e="${k}" aria-expanded="${openEd===k}" aria-label="Edit ${esc(name)}">✎</button>`:'';
   let body='';
   if(g&&openEd===k){body=`<div class="edp">`+SPEC[g].map(d=>{const x=sp(d.id);return`<div class="el"><input type="color" data-id="${x.id}" data-f="col" value="${x.col}" aria-label="Colour of ${esc(lname(x))}"><span>${esc(lname(x))}</span>`+
@@ -261,6 +278,7 @@ function panelLines(){
 }
 for(const id of ['ti','tm']){const el=$(id);
   el.addEventListener('change',e=>{const t=e.target;
+    if(t.dataset.rm){S.rainMode=t.value;saveS();rebuild();return}
     if(t.dataset.g){const k=t.dataset.g;if(id==='ti'||k==='rain')S.ind[k]=t.checked?1:0;else S.mod[k]=t.checked?1:0;saveS();rebuild();return}
     if(t.dataset.id){const o=S.sty[t.dataset.id]||(S.sty[t.dataset.id]={});const f=t.dataset.f;
       if(f==='col')o.col=t.value;else if(f==='w')o.w=+t.value;else if(f==='p'){const v=Math.round(+t.value);if(!(v>=2&&v<=2000))return;o.p=v}
