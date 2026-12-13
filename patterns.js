@@ -22,7 +22,7 @@ function fmt(p){return p>=1000?'$'+Math.round(p).toLocaleString('en-US'):'$'+(+p
 
 const PDEF={g:{sens:2.2,recent:15,form:60,vol:0,cap:60},
  dbl:{col:'#e91e63',tol:0.7,depth:2.2},hs:{col:'#ff7043',tol:1.5},
- tri:{col:'#f5a623',minLen:10},wedge:{col:'#ab47bc',minLen:10},chan:{col:'#42a5f5',minLen:10},
+ tri:{col:'#f5a623',minLen:10},wedge:{col:'#ab47bc',minLen:10},chan:{col:'#42a5f5',minLen:10,tol:1,touches:2},
  flag:{col:'#26c6da',pole:4,maxLen:15,retr:50},pennant:{col:'#66bb6a',pole:4,maxLen:15},
  cup:{col:'#ffca28',minLen:20,maxDepth:50,handleRetr:50},rect:{col:'#a1887f',minLen:15,tol:1},diamond:{col:'#ec407a',minLen:20},
  sr:{touches:2,count:2},fib:{},cross:{},div:{look:80},eng:{},ham:{},star:{}};
@@ -39,7 +39,7 @@ function detect(b,on,opts){
   const volOK=i=>!g.vol||!b[i].v||!vavg[i-1]||b[i].v>=1.2*vavg[i-1];
   const lineAt=(i1,p1,i2,p2)=>x=>p1+(p2-p1)*(x-i1)/((i2-i1)||1);
   // item: {i,name,dir,cat,status,act,scen:[{dir,trig,tgt,label}],lines,markers,levels,rsiLines,note}
-  const mkItem=o=>Object.assign({lines:[],markers:[],levels:[],rsiLines:[],scen:[],note:''},o);
+  const mkItem=o=>Object.assign({lines:[],markers:[],levels:[],rsiLines:[],scen:[],note:'',live:true},o);
   // projection of a scenario from the last bar
   const proj=(it,len)=>{const L=Math.max(8,Math.round(len));for(const s of it.scen){if(s.tgt==null)continue;const col=s.dir>0?COL.bull:COL.bear;
     it.lines.push({pts:[[last,s.trig??px],[last+L,s.tgt]],col,w:2,dash:2});
@@ -53,14 +53,15 @@ function detect(b,on,opts){
       const K=PC('dbl');if(top?!(a.k==='H'&&Math.abs(z.p-a.p)<=K.tol*at&&Math.min(a.p,z.p)-m.p>=K.depth*at):!(a.k==='L'&&Math.abs(z.p-a.p)<=K.tol*at&&m.p-Math.max(a.p,z.p)>=K.depth*at))continue;
       const ex=top?Math.max(a.p,z.p):Math.min(a.p,z.p),d=top?-1:1,h=Math.abs(ex-m.p),tgt=m.p+d*h,lim=z.i+2*w;
       const brk=firstClose(z.i+1,lim,i=>(top?c[i]<m.p:c[i]>m.p)&&volOK(i)),inv=firstClose(z.i+1,lim,i=>top?c[i]>ex+0.3*at:c[i]<ex-0.3*at);
-      const ok=brk>0&&(inv<0||brk<inv),forming=brk<0&&inv<0&&lim>=last;
-      if(!ok&&!forming)continue;
+      const ok=brk>0&&(inv<0||brk<inv),failed=!ok&&inv>0,forming=brk<0&&inv<0&&lim>=last;
+      if(!ok&&!forming&&!failed)continue;
       const name=top?'Double top':'Double bottom',col=K.col;
-      let act,status;
-      if(ok){const hit=reached(brk,tgt,d),fail=firstClose(brk+1,last,i=>top?c[i]>ex:c[i]<ex)>0;act=brk>=last-RECENT&&!hit&&!fail;status=hit?'target reached':fail?'failed':'confirmed '+(last-brk)+' bars ago'}
+      let act,status,live=true;
+      if(ok){const hit=reached(brk,tgt,d),fail=firstClose(brk+1,last,i=>top?c[i]>ex:c[i]<ex)>0;act=brk>=last-FORM;live=brk>=last-RECENT&&!hit&&!fail;status=hit?'target reached':fail?'failed after breakout':'confirmed '+(last-brk)+' bars ago'}
+      else if(failed){act=inv>=last-FORM;live=false;status='invalidated – closed '+(top?'above ':'below ')+fmt(ex)+' '+(last-inv)+' bars ago'}
       else{act=z.i>=last-FORM;status='forming – waiting for neckline break'}
-      const it=mkItem({i:ok?brk:z.i,name,dir:d,cat:'dbl',status,act,inv:ex,neck:m.p,h:w,note:'Neckline '+fmt(m.p)+' · invalid '+(top?'above ':'below ')+fmt(ex)});
-      it.lines.push({pts:[[a.i,a.p],[m.i,m.p],[z.i,z.p]],col,w:2},{pts:[[m.i,m.p],[ok?brk:last,m.p]],col,w:1,dash:1});
+      const it=mkItem({i:ok?brk:failed?inv:z.i,name,dir:d,cat:'dbl',status,act,live,inv:ex,neck:m.p,h:w,note:'Neckline '+fmt(m.p)+' · invalid '+(top?'above ':'below ')+fmt(ex)});
+      it.lines.push({pts:[[a.i,a.p],[m.i,m.p],[z.i,z.p]],col,w:2},{pts:[[m.i,m.p],[last,m.p]],col,w:1,dash:1});
       it.scen.push({dir:d,trig:ok?null:m.p,tgt});
       if(ok)it.markers.push({i:brk,pos:top?'aboveBar':'belowBar',shape:top?'arrowDown':'arrowUp',col,txt:top?'2-Top':'2-Bot'});
       items.push(it);
@@ -76,28 +77,29 @@ function detect(b,on,opts){
       if(!ok0)continue;
       const d=inv0?1:-1,col=PC('hs').col,ht=Math.abs(h.p-neck(h.i)),lim=s2.i+w;
       const brk=firstClose(s2.i+1,lim,i=>(inv0?c[i]>neck(i):c[i]<neck(i))&&volOK(i)),bad=firstClose(s2.i+1,lim,i=>inv0?c[i]<h.p:c[i]>h.p);
-      const ok=brk>0&&(bad<0||brk<bad),forming=brk<0&&bad<0&&lim>=last;
-      if(!ok&&!forming)continue;
+      const ok=brk>0&&(bad<0||brk<bad),failed=!ok&&bad>0,forming=brk<0&&bad<0&&lim>=last;
+      if(!ok&&!forming&&!failed)continue;
       const tgt=(ok?neck(brk):neck(last))+d*ht;
-      let act,status;
-      if(ok){const hit=reached(brk,tgt,d);act=brk>=last-RECENT&&!hit;status=hit?'target reached':'confirmed '+(last-brk)+' bars ago'}
+      let act,status,live=true;
+      if(ok){const hit=reached(brk,tgt,d);act=brk>=last-FORM;live=brk>=last-RECENT&&!hit;status=hit?'target reached':'confirmed '+(last-brk)+' bars ago'}
+      else if(failed){act=bad>=last-FORM;live=false;status='invalidated – closed '+(inv0?'below ':'above ')+'the head '+(last-bad)+' bars ago'}
       else{act=s2.i>=last-FORM;status='forming – waiting for neckline break'}
-      const it=mkItem({i:ok?brk:s2.i,name:inv0?'Inverse head & shoulders':'Head & shoulders',dir:d,cat:'hs',status,act,inv:h.p,neck:neck(last),h:w*0.6,note:'Neckline ~'+fmt(neck(last))+' · invalid '+(inv0?'below ':'above ')+fmt(h.p)});
-      it.lines.push({pts:[[s1.i,s1.p],[n1.i,n1.p],[h.i,h.p],[n2.i,n2.p],[s2.i,s2.p]],col,w:2},{pts:[[n1.i,n1.p],[ok?brk:last+8,neck(ok?brk:last+8)]],col,w:1,dash:1});
+      const it=mkItem({live,i:ok?brk:failed?bad:s2.i,name:inv0?'Inverse head & shoulders':'Head & shoulders',dir:d,cat:'hs',status,act,inv:h.p,neck:neck(last),h:w*0.6,note:'Neckline ~'+fmt(neck(last))+' · invalid '+(inv0?'below ':'above ')+fmt(h.p)});
+      it.lines.push({pts:[[s1.i,s1.p],[n1.i,n1.p],[h.i,h.p],[n2.i,n2.p],[s2.i,s2.p]],col,w:2},{pts:[[n1.i,n1.p],[ok||failed?last:last+8,neck(ok||failed?last:last+8)]],col,w:1,dash:1});
       it.scen.push({dir:d,trig:ok?null:neck(last),tgt});
       if(ok)it.markers.push({i:brk,pos:inv0?'belowBar':'aboveBar',shape:inv0?'arrowUp':'arrowDown',col,txt:inv0?'iH&S':'H&S'});
       items.push(it);
     }
   }
   // 3 Triangles, wedges, channels (5-pivot windows, tentative last pivot allowed)
-  if(on.tri||on.wedge||on.chan){
+  if(on.tri||on.wedge){
     for(let j=0;j+4<P.length;){
       const w=P.slice(j,j+5),s=w[0].i,e=w[4].i,len=e-s,at=atr[e];let found=false;
       const H=w.filter(p=>p.k==='H').map(p=>[p.i,p.p]),L=w.filter(p=>p.k==='L').map(p=>[p.i,p.p]);
       if(len>=Math.min(PC('tri').minLen,PC('wedge').minLen,PC('chan').minLen)){
         const U=fit(H),D=fit(L),g0=U.at(s)-D.at(s),g1=U.at(e)-D.at(e);
-        let inside=g0>=2*at&&g1>0;
-        for(let i=s;i<=e&&inside;i++)if(b[i].h>U.at(i)+0.5*atr[i]||b[i].l<D.at(i)-0.5*atr[i])inside=false;
+        let inside=g0>=2*at&&g1>0,outN=0;
+        for(let i=s;i<=e;i++)if(c[i]>U.at(i)+0.5*atr[i]||c[i]<D.at(i)-0.5*atr[i])outN++;if(outN>Math.max(1,(e-s)*0.08))inside=false;
         if(inside){
           const du=U.m*len/at,dd=D.m*len/at,conv=g1<0.75*g0,par=g1>0.8*g0&&g1<1.25*g0,fl=x=>Math.abs(x)<1.2;let k=null,dir=0,cat='tri';
           if(conv&&fl(du)&&dd>1.2){k='Ascending triangle';dir=1}
@@ -105,8 +107,6 @@ function detect(b,on,opts){
           else if(conv&&du<-1.2&&dd>1.2){k='Symmetrical triangle';dir=0}
           else if(conv&&du>1.2&&dd>1.2){k='Rising wedge';dir=-1;cat='wedge'}
           else if(conv&&du<-1.2&&dd<-1.2){k='Falling wedge';dir=1;cat='wedge'}
-          else if(par&&du>1.5&&dd>1.5){k='Rising channel';dir=1;cat='chan'}
-          else if(par&&du<-1.5&&dd<-1.5){k='Falling channel';dir=-1;cat='chan'}
           if(k&&on[cat]&&len>=PC(cat).minLen){
             const lim=e+Math.max(5,Math.round(len*0.8));
             const up=firstClose(e+1,lim,i=>c[i]>U.at(i)+0.25*atr[i]&&volOK(i)),dn=firstClose(e+1,lim,i=>c[i]<D.at(i)-0.25*atr[i]&&volOK(i));
@@ -115,8 +115,8 @@ function detect(b,on,opts){
             if(brk>0||live){
               const col=PC(cat).col;let it;
               if(brk>0){const tgt=bd>0?U.at(brk)+g0:D.at(brk)-g0,hit=reached(brk,tgt,bd);
-                it=mkItem({i:brk,name:k,dir:bd,cat,inv:bd>0?D.at(last):U.at(last),neck:bd>0?U.at(last):D.at(last),h:len*0.5,act:brk>=last-RECENT&&!hit,status:hit?'target reached':(bd>0?'broke up ':'broke down ')+(last-brk)+' bars ago',note:''});
-                it.lines.push({pts:[[s,U.at(s)],[brk,U.at(brk)]],col,w:2},{pts:[[s,D.at(s)],[brk,D.at(brk)]],col,w:2});
+                const back=bd>0?c[last]<U.at(last):c[last]>D.at(last);it=mkItem({live:brk>=last-RECENT&&!hit&&!back,i:brk,name:k,dir:bd,cat,inv:bd>0?D.at(last):U.at(last),neck:bd>0?U.at(last):D.at(last),h:len*0.5,act:brk>=last-FORM,status:hit?'target reached':(bd>0?'broke up ':'broke down ')+(last-brk)+' bars ago'+(back?' – back inside now':''),note:''});
+                it.lines.push({pts:[[s,U.at(s)],[brk,U.at(brk)]],col,w:2},{pts:[[s,D.at(s)],[brk,D.at(brk)]],col,w:2},{pts:[[brk,U.at(brk)],[last,U.at(last)]],col,w:1,dash:2},{pts:[[brk,D.at(brk)],[last,D.at(last)]],col,w:1,dash:2});
                 it.markers.push({i:brk,pos:bd>0?'belowBar':'aboveBar',shape:bd>0?'arrowUp':'arrowDown',col:bd>0?COL.bull:COL.bear,txt:k.split(' ').map(x=>x[0].toUpperCase()).join('')});
                 it.scen.push({dir:bd,trig:null,tgt});
               }else{
@@ -154,7 +154,7 @@ function detect(b,on,opts){
         const open=brk<0&&e>last,name=(bull?'Bull ':'Bear ')+kind,col=K.col;if(brk<0&&!open)continue;
         let it;const x1=brk>0?brk:last+4;
         if(brk>0){const tgt=c[brk]+dir*pole,hit=reached(brk,tgt,dir);
-          it=mkItem({i:brk,name,dir,cat:kind,inv:bull?D.at(brk):U.at(brk),neck:bull?U.at(brk):D.at(brk),h:Math.max(8,plen*1.5),act:brk>=last-RECENT&&!hit,status:hit?'target reached':'broke out '+(last-brk)+' bars ago',note:'Pole '+fmt(a.p)+' → '+fmt(z.p)});
+          it=mkItem({live:brk>=last-RECENT&&!hit,i:brk,name,dir,cat:kind,inv:bull?D.at(brk):U.at(brk),neck:bull?U.at(brk):D.at(brk),h:Math.max(8,plen*1.5),act:brk>=last-FORM,status:hit?'target reached':'broke out '+(last-brk)+' bars ago',note:'Pole '+fmt(a.p)+' → '+fmt(z.p)});
           it.markers.push({i:brk,pos:bull?'belowBar':'aboveBar',shape:bull?'arrowUp':'arrowDown',col:bull?COL.bull:COL.bear,txt:kind==='flag'?'Flag':'Pennant'});it.scen.push({dir,trig:null,tgt})}
         else{const trig=bull?U.at(last):D.at(last);
           it=mkItem({i:z.i,name,dir,cat:kind,inv:bull?D.at(last):U.at(last),h:Math.max(8,plen*1.5),act:z.i>=last-FORM,status:'forming – waiting for breakout',note:'Pole '+fmt(a.p)+' → '+fmt(z.p)+' ('+(pole/a.p*100).toFixed(0)+'%)'});
@@ -171,7 +171,7 @@ function detect(b,on,opts){
       for(let i=h2.i+1;i<=Math.min(last,h2.i+hmax);i++){if(i>h2.i+1&&c[i]>rim&&volOK(i)){brk=i;break}hl=Math.min(hl,b[i].l);if((h2.p-hl)/depth*100>K.handleRetr){bad=true;break}}
       if(bad)continue;const open=brk<0&&h2.i+hmax>=last;if(brk<0&&!open)continue;
       const tgt=rim+depth,col=K.col,x1=brk>0?brk:last+4;let it;
-      if(brk>0){const hit=reached(brk,tgt,1);it=mkItem({i:brk,name:'Cup & handle',dir:1,cat:'cup',inv:hl,neck:rim,h:Math.max(10,len*0.5),act:brk>=last-RECENT&&!hit,status:hit?'target reached':'broke above rim '+(last-brk)+' bars ago',note:'Rim '+fmt(rim)+' · depth '+dp.toFixed(0)+'%'});
+      if(brk>0){const hit=reached(brk,tgt,1);it=mkItem({live:brk>=last-RECENT&&!hit,i:brk,name:'Cup & handle',dir:1,cat:'cup',inv:hl,neck:rim,h:Math.max(10,len*0.5),act:brk>=last-FORM,status:hit?'target reached':'broke above rim '+(last-brk)+' bars ago',note:'Rim '+fmt(rim)+' · depth '+dp.toFixed(0)+'%'});
         it.markers.push({i:brk,pos:'belowBar',shape:'arrowUp',col:COL.bull,txt:'Cup'});it.scen.push({dir:1,trig:null,tgt})}
       else{it=mkItem({i:h2.i,name:'Cup & handle',dir:1,cat:'cup',inv:Math.min(hl,lo.p+depth*0.5),h:Math.max(10,len*0.5),act:h2.i>=last-FORM,status:'handle forming – waiting for breakout above the rim',note:'Rim '+fmt(rim)+' · depth '+dp.toFixed(0)+'%'});it.scen.push({dir:1,trig:rim,tgt})}
       const q=Math.round((lo.i-h1.i)/2),r=Math.round((h2.i-lo.i)/2);
@@ -187,8 +187,8 @@ function detect(b,on,opts){
         let ok=true;for(let i=s0;i<=e&&ok;i++)if(c[i]>top+0.5*at||c[i]<bot-0.5*at)ok=false;if(!ok)continue;
         const lim=e+Math.max(5,len),up=firstClose(e+1,lim,i=>c[i]>top+0.25*atr[i]&&volOK(i)),dn=firstClose(e+1,lim,i=>c[i]<bot-0.25*atr[i]&&volOK(i));
         let brk=-1,bd=0;if(up>0&&(dn<0||up<dn)){brk=up;bd=1}else if(dn>0){brk=dn;bd=-1}const live=brk<0&&lim>=last;if(brk<0&&!live)continue;
-        const col=K.col,x1=brk>0?brk:last+6;let it;
-        if(brk>0){const tgt=bd>0?top+ht:bot-ht,hit=reached(brk,tgt,bd);it=mkItem({i:brk,name:'Rectangle (range)',dir:bd,cat:'rect',inv:bd>0?bot:top,neck:bd>0?top:bot,h:Math.max(8,len*0.5),act:brk>=last-RECENT&&!hit,status:hit?'target reached':(bd>0?'broke up ':'broke down ')+(last-brk)+' bars ago',note:'Range '+fmt(bot)+' – '+fmt(top)});
+        const col=K.col,x1=brk>0?last:last+6;let it;
+        if(brk>0){const tgt=bd>0?top+ht:bot-ht,hit=reached(brk,tgt,bd);it=mkItem({live:brk>=last-RECENT&&!hit,i:brk,name:'Rectangle (range)',dir:bd,cat:'rect',inv:bd>0?bot:top,neck:bd>0?top:bot,h:Math.max(8,len*0.5),act:brk>=last-FORM,status:hit?'target reached':(bd>0?'broke up ':'broke down ')+(last-brk)+' bars ago',note:'Range '+fmt(bot)+' – '+fmt(top)});
           it.markers.push({i:brk,pos:bd>0?'belowBar':'aboveBar',shape:bd>0?'arrowUp':'arrowDown',col:bd>0?COL.bull:COL.bear,txt:'Range'});it.scen.push({dir:bd,trig:null,tgt})}
         else{it=mkItem({i:e,name:'Rectangle (range)',dir:0,cat:'rect',h:Math.max(8,len*0.5),act:e>=last-FORM,status:'forming – price inside the range',note:'Range '+fmt(bot)+' – '+fmt(top)});it.scen.push({dir:1,trig:top,tgt:top+ht},{dir:-1,trig:bot,tgt:bot-ht})}
         it.lines.push({pts:[[s0,top],[x1,top]],col,w:2},{pts:[[s0,bot],[x1,bot]],col,w:2});items.push(it);found=true;j+=W-1;break}
@@ -208,10 +208,42 @@ function detect(b,on,opts){
       const lim=e+Math.max(5,e-s0),up=firstClose(e+1,lim,i=>c[i]>Ur(i)+0.25*atr[i]&&volOK(i)),dn=firstClose(e+1,lim,i=>c[i]<Dr(i)-0.25*atr[i]&&volOK(i));
       let brk=-1,bd=0;if(up>0&&(dn<0||up<dn)){brk=up;bd=1}else if(dn>0){brk=dn;bd=-1}const live=brk<0&&lim>=last;if(brk<0&&!live)continue;
       const x1=brk>0?brk:last+4;let it;
-      if(brk>0){const tgt=c[brk]+bd*ht,hit=reached(brk,tgt,bd);it=mkItem({i:brk,name,dir:bd,cat:'diamond',inv:bd>0?Dr(brk):Ur(brk),neck:bd>0?Ur(brk):Dr(brk),h:Math.max(8,(e-s0)*0.5),act:brk>=last-RECENT&&!hit,status:hit?'target reached':(bd>0?'broke up ':'broke down ')+(last-brk)+' bars ago',note:'Height '+fmt(ht)});
+      if(brk>0){const tgt=c[brk]+bd*ht,hit=reached(brk,tgt,bd);it=mkItem({live:brk>=last-RECENT&&!hit,i:brk,name,dir:bd,cat:'diamond',inv:bd>0?Dr(brk):Ur(brk),neck:bd>0?Ur(brk):Dr(brk),h:Math.max(8,(e-s0)*0.5),act:brk>=last-FORM,status:hit?'target reached':(bd>0?'broke up ':'broke down ')+(last-brk)+' bars ago',note:'Height '+fmt(ht)});
         it.markers.push({i:brk,pos:bd>0?'belowBar':'aboveBar',shape:bd>0?'arrowUp':'arrowDown',col:bd>0?COL.bull:COL.bear,txt:'Diamond'});it.scen.push({dir:bd,trig:null,tgt})}
       else{it=mkItem({i:e,name,dir,cat:'diamond',h:Math.max(8,(e-s0)*0.5),act:e>=last-FORM,status:'forming – price inside the diamond',note:'Upper '+fmt(Ur(last))+' · lower '+fmt(Dr(last))});it.scen.push({dir:1,trig:Ur(last),tgt:Ur(last)+ht},{dir:-1,trig:Dr(last),tgt:Dr(last)-ht})}
       it.lines.push({pts:[[H[0].i,H[0].p],[hm.i,hm.p],[x1,Ur(x1)]],col,w:2},{pts:[[L[0].i,L[0].p],[lm.i,lm.p],[x1,Dr(x1)]],col,w:2});items.push(it);j+=7}}
+  // 3f Channels: two touches define one line, the parallel line goes through the opposite extreme; needs touches on both sides
+  if(on.chan){const K=PC('chan'),tolK=+K.tol||1,minT=+K.touches||2;
+    const LH=i=>Math.log(b[i].h),LL=i=>Math.log(b[i].l),tl=i=>tolK*atr[i]/c[i];
+    const touches=(dist,from,to,wd)=>{let k=0,away=true;for(let i=from;i<=to;i++){const d=dist(i);if(d<tl(i)){if(away){k++;away=false}}else if(d>0.25*wd)away=true}return k};
+    const Hs=real.filter(p=>p.k==='H').slice(-10),Ls=real.filter(p=>p.k==='L').slice(-10),cands=[];
+    for(const [base,isTop] of [[Hs,true],[Ls,false]])for(let x=0;x<base.length;x++)for(let y=x+1;y<base.length;y++){
+      const A=base[x],B=base[y],s0=A.i,e0=B.i;if(e0-s0<(+K.minLen||10))continue;
+      const sl=(Math.log(B.p)-Math.log(A.p))/(e0-s0),Ln=i=>Math.log(A.p)+sl*(i-s0);
+      let bad=0;for(let i=s0;i<=e0;i++)if(isTop?Math.log(c[i])>Ln(i)+tl(i):Math.log(c[i])<Ln(i)-tl(i))bad++;if(bad>(e0-s0)*0.06)continue;
+      let off=isTop?Infinity:-Infinity;for(let i=s0;i<=e0;i++){const v=isTop?LL(i)-Ln(i):LH(i)-Ln(i);off=isTop?Math.min(off,v):Math.max(off,v)}
+      const wd=Math.abs(off);if(wd<2*atr[e0]/c[e0])continue;
+      const Up=i=>isTop?Ln(i):Ln(i)+off,Dn=i=>isTop?Ln(i)+off:Ln(i);
+      const tU=touches(i=>Up(i)-LH(i),s0,e0,wd),tD=touches(i=>LL(i)-Dn(i),s0,e0,wd);if(tU<minT||tD<minT)continue;
+      if(Math.abs(sl*(e0-s0))<1.5*atr[e0]/c[e0])continue;
+      cands.push({s0,e0,Up,Dn,wd,tU,tD,score:tU+tD});
+    }
+    cands.sort((p,q)=>q.e0-p.e0||q.score-p.score);const used=[];
+    for(const q of cands){if(used.some(u=>!(q.e0<u.s0||q.s0>u.e0)))continue;used.push(q);if(used.length>=3)break;
+      const {s0,e0,Up,Dn,wd}=q,rising=Up(e0)>Up(s0),name=rising?'Rising channel':'Falling channel',dir=rising?1:-1,col=PC('chan').col,E=x=>Math.exp(x);
+      let brk=-1,bd=0;
+      for(let i=e0+1;i<=last;i++){if(Math.log(c[i])>Up(i)+tl(i)&&volOK(i)){brk=i;bd=1;break}if(Math.log(c[i])<Dn(i)-tl(i)&&volOK(i)){brk=i;bd=-1;break}}
+      if((brk>0?brk:e0)<last-FORM)continue;
+      const inNow=Math.log(c[last])<=Up(last)+tl(last)&&Math.log(c[last])>=Dn(last)-tl(last),tch=q.tU+'+'+q.tD+' touches';let it;
+      if(brk>0){const tgt=bd>0?E(Up(brk)+wd):E(Dn(brk)-wd),hit=reached(brk,tgt,bd);
+        it=mkItem({live:!hit&&(inNow||brk>=last-RECENT),i:brk,name,dir:bd,cat:'chan',act:true,inv:bd>0?E(Dn(last)):E(Up(last)),neck:bd>0?E(Up(last)):E(Dn(last)),h:Math.max(8,(e0-s0)*0.4),
+          status:hit?'broke '+(bd>0?'up':'down')+', target reached':(bd>0?'broke up ':'broke down ')+(last-brk)+' bars ago'+(inNow?' – back inside the channel now':''),note:tch+' · upper '+fmt(E(Up(last)))+' · lower '+fmt(E(Dn(last)))});
+        it.markers.push({i:brk,pos:bd>0?'belowBar':'aboveBar',shape:bd>0?'arrowUp':'arrowDown',col:bd>0?COL.bull:COL.bear,txt:rising?'RC':'FC'});
+        if(inNow)it.scen.push({dir:1,trig:E(Up(last)),tgt:E(Up(last)+wd)},{dir:-1,trig:E(Dn(last)),tgt:E(Dn(last)-wd)});else it.scen.push({dir:bd,trig:null,tgt})}
+      else{it=mkItem({i:e0,name,dir,cat:'chan',act:true,h:Math.max(8,(e0-s0)*0.4),status:'price inside the channel',note:tch+' · upper '+fmt(E(Up(last)))+' · lower '+fmt(E(Dn(last)))});
+        it.scen.push({dir:1,trig:E(Up(last)),tgt:E(Up(last)+wd)},{dir:-1,trig:E(Dn(last)),tgt:E(Dn(last)-wd)})}
+      const xe=last+5;it.lines.push({pts:[[s0,E(Up(s0))],[e0,E(Up(e0))]],col,w:2},{pts:[[s0,E(Dn(s0))],[e0,E(Dn(e0))]],col,w:2},{pts:[[e0,E(Up(e0))],[xe,E(Up(xe))]],col,w:1,dash:2},{pts:[[e0,E(Dn(e0))],[xe,E(Dn(xe))]],col,w:1,dash:2});
+      items.push(it)}}
   // 4 Support & resistance nearest to the current price
   if(on.sr&&real.length>3){
     const rel=Math.max(0.006,1.1*median(atr.slice(-200).map((a,k)=>a/c[n-Math.min(200,n)+k])));
@@ -266,8 +298,9 @@ function detect(b,on,opts){
   }
   // cap targets, hide patterns whose trigger is far from price, then project
   const cap=(opts.cap||0.6)*((+g.cap||60)/60);
-  for(const it of items){
-    for(const sc of it.scen){if(sc.trig!=null&&Math.abs(sc.trig/px-1)>0.5)it.act=false;
+  for(const it of items){if(!it.live)it.scen=[];
+    it.scen=it.scen.filter(sc=>!(sc.trig!=null&&Math.abs(sc.trig/px-1)>0.5));
+    for(const sc of it.scen){
       if(sc.tgt!=null){const lo=px*(1-cap*0.85),hi=px*(1+cap);if(sc.tgt>hi){sc.tgt=hi;sc.capped=1}if(sc.tgt<lo){sc.tgt=lo;sc.capped=1}}}
     if(it.act&&it.scen.length)proj(it,it.h||15);
   }

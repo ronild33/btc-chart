@@ -543,6 +543,11 @@ function seg(d){if(d.type!=='t')return null;const x1=tx(d.p1.t),y1=py(d.p1.price
   if(d.extR&&Math.abs(dx)>0.01){const k=((dx>0?G.pw:0)-x2)/dx;b={x:x2+dx*k,y:y2+dy*k}}
   if(d.extL&&Math.abs(dx)>0.01){const k=((dx>0?0:G.pw)-x1)/dx;a={x:x1+dx*k,y:y1+dy*k}}
   return{a,b,p1:{x:x1,y:y1},p2:{x:x2,y:y2}}}
+function chanGeo(d){const S2=seg({...d,type:'t'});if(!S2)return null;const x3=tx(d.p3.t),y3=py(d.p3.price);if(x3==null||y3==null)return null;
+  const {p1,p2}=S2,k=(p2.y-p1.y)/((p2.x-p1.x)||1e-6),dy=y3-(p1.y+k*(x3-p1.x)),sh=q=>({x:q.x,y:q.y+dy}),mid=q=>({x:q.x,y:q.y+dy/2});
+  return{base:S2,par:{a:sh(S2.a),b:sh(S2.b),p1:sh(p1),p2:sh(p2)},mid:{a:mid(S2.a),b:mid(S2.b)},h3:{x:(p1.x+p2.x)/2,y:(p1.y+p2.y)/2+dy},dy}}
+function chanNow(d){const G=chanGeo(d);if(!G||!bars.length)return null;const xl=tx(bars[bars.length-1].t),k=(G.base.p2.y-G.base.p1.y)/((G.base.p2.x-G.base.p1.x)||1e-6),y0=G.base.p1.y+k*(xl-G.base.p1.x);
+  const a=yp(y0),b2=yp(y0+G.dy);if(a==null||b2==null)return null;return{up:Math.max(a,b2),lo:Math.min(a,b2)}}
 function dash(g,st){g.setLineDash(st==='dashed'?[8,5]:st==='dotted'?[2,4]:[])}
 function paint(){
   const G=geo(),dpr=devicePixelRatio||1;if(dc.width!==Math.round(G.w*dpr)||dc.height!==Math.round(G.h*dpr)){dc.width=Math.round(G.w*dpr);dc.height=Math.round(G.h*dpr);dc.style.width=G.w+'px';dc.style.height=G.h+'px'}
@@ -556,6 +561,14 @@ function paint(){
       g.restore();
       // price tag on the axis
       g.save();g.font='600 11px system-ui,sans-serif';const tt=fmt(d.price).replace('$','');g.fillStyle=col;g.fillRect(G.pw+1,y-9,G.w-G.pw-1,18);g.fillStyle='#111';g.textBaseline='middle';g.fillText(tt,G.pw+5,y);g.restore();continue}
+    if(d.type==='c'){const C=d.p3?chanGeo(d):null;const S3=seg({...d,type:'t'});if(!S3){g.restore();continue}
+      if(!C){g.beginPath();g.moveTo(S3.a.x,S3.a.y);g.lineTo(S3.b.x,S3.b.y);g.stroke();g.restore();continue}
+      if(d.fill!==false){g.save();g.setLineDash([]);g.globalAlpha=.08;g.fillStyle=col;g.beginPath();g.moveTo(C.base.a.x,C.base.a.y);g.lineTo(C.base.b.x,C.base.b.y);g.lineTo(C.par.b.x,C.par.b.y);g.lineTo(C.par.a.x,C.par.a.y);g.closePath();g.fill();g.restore()}
+      for(const L of [C.base,C.par]){g.beginPath();g.moveTo(L.a.x,L.a.y);g.lineTo(L.b.x,L.b.y);g.stroke()}
+      if(d.mid!==false){g.save();g.lineWidth=1;g.setLineDash([5,5]);g.globalAlpha=.7;g.beginPath();g.moveTo(C.mid.a.x,C.mid.a.y);g.lineTo(C.mid.b.x,C.mid.b.y);g.stroke();g.restore()}
+      g.setLineDash([]);if(d.label){g.font='600 11px system-ui,sans-serif';g.fillStyle=col;g.fillText(d.label,C.base.p2.x+6,C.base.p2.y-6)}
+      if(sel&&d!==dTmp){for(const p of [C.base.p1,C.base.p2,C.h3,{x:(C.base.p1.x+C.base.p2.x)/2,y:(C.base.p1.y+C.base.p2.y)/2}]){g.fillStyle='#fff';g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.arc(p.x,p.y,6,0,7);g.fill();g.stroke()}}
+      g.restore();continue}
     const S2=seg(d);if(!S2){g.restore();continue}
     g.beginPath();g.moveTo(S2.a.x,S2.a.y);g.lineTo(S2.b.x,S2.b.y);g.stroke();g.setLineDash([]);
     if(d.label){g.font='600 11px system-ui,sans-serif';g.fillStyle=col;g.fillText(d.label,S2.p2.x+6,S2.p2.y-6)}
@@ -569,9 +582,11 @@ let sig='';(function loop(){try{if(chart&&cs&&bars.length){const r=chart.timeSca
 // hit testing
 function near(px1,py1,a,b){const dx=b.x-a.x,dy=b.y-a.y,L=dx*dx+dy*dy||1,u=Math.max(0,Math.min(1,((px1-a.x)*dx+(py1-a.y)*dy)/L));return Math.hypot(px1-(a.x+u*dx),py1-(a.y+u*dy))}
 function hitD(x,y,touch){const R=touch?16:9;
+  if(dSel&&dSel.type==='c'&&dSel.p3){const C=chanGeo(dSel);if(C){if(Math.hypot(x-C.base.p1.x,y-C.base.p1.y)<R+3)return{d:dSel,part:'p1'};if(Math.hypot(x-C.base.p2.x,y-C.base.p2.y)<R+3)return{d:dSel,part:'p2'};if(Math.hypot(x-C.h3.x,y-C.h3.y)<R+3)return{d:dSel,part:'p3'}}}
   if(dSel&&dSel.type==='t'){const S2=seg(dSel);if(S2){if(Math.hypot(x-S2.p1.x,y-S2.p1.y)<R+3)return{d:dSel,part:'p1'};if(Math.hypot(x-S2.p2.x,y-S2.p2.y)<R+3)return{d:dSel,part:'p2'}}}
   for(let k=S.draw.length-1;k>=0;k--){const d=S.draw[k];
     if(d.type==='h'){const yy=py(d.price);if(yy!=null&&Math.abs(yy-y)<R&&x<geo().pw)return{d,part:'body'}}
+    else if(d.type==='c'&&d.p3){const C=chanGeo(d);if(C&&(near(x,y,C.base.a,C.base.b)<R||near(x,y,C.par.a,C.par.b)<R||near(x,y,C.mid.a,C.mid.b)<R))return{d,part:'body'}}
     else{const S2=seg(d);if(S2&&near(x,y,S2.a,S2.b)<R)return{d,part:'body'}}}
   return null}
 const rel=e=>{const r=$('chart').getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
@@ -584,30 +599,36 @@ $('chart').addEventListener('pointerdown',e=>{
   if(dMode){own=true;e.stopPropagation();e.preventDefault();lockChart(true);$('chart').setPointerCapture?.(e.pointerId);
     const t=xt(p.x),pr=yp(p.y);if(t==null||pr==null)return;
     if(dMode==='h'){dG={kind:'newh',start:p};dTmp={id:did(),type:'h',price:+pr.toPrecision(6),col:DCOL,w:2,st:'solid'};dirtyNow();return}
+    if(dMode==='c'){if(dTmp&&dTmp.type==='c'&&dTmp._stage===3){dTmp.p3={t,price:pr};finishC();return}
+      if(dTmp&&dTmp.type==='c'&&dTmp._wait){dTmp.p2={t,price:pr};delete dTmp._wait;dTmp._stage=3;dTmp.p3={t,price:pr};$('dHint').textContent='Move to place the parallel line, then click / tap';dG={kind:'stage3'};own=false;lockChart(false);return}
+      dTmp={id:did(),type:'c',p1:{t,price:pr},p2:{t,price:pr},col:'#42a5f5',w:2,st:'solid',extR:false,extL:false,mid:true,fill:true};dG={kind:'newc',start:p};dirtyNow();return}
     if(dMode==='t'){if(dTmp&&dTmp.type==='t'&&dTmp._wait){dTmp.p2={t,price:pr};finishT();return}
       dTmp={id:did(),type:'t',p1:{t,price:pr},p2:{t,price:pr},col:DCOL,w:2,st:'solid',extR:false,extL:false};dG={kind:'newt',start:p};dirtyNow();return}}
   const h=hitD(p.x,p.y,touch);
   if(h){own=true;e.stopPropagation();e.preventDefault();lockChart(true);$('chart').setPointerCapture?.(e.pointerId);
-    if(dSel!==h.d){dSel=h.d;openDEd()}const d=h.d;dG={kind:h.part,start:p,orig:JSON.parse(JSON.stringify({price:d.price,p1:d.p1,p2:d.p2})),moved:false};dirtyNow();return}
+    if(dSel!==h.d){dSel=h.d;openDEd()}const d=h.d;dG={kind:h.part,start:p,orig:JSON.parse(JSON.stringify({price:d.price,p1:d.p1,p2:d.p2,p3:d.p3})),moved:false};dirtyNow();return}
   if(dSel){dSel=null;$('dEd').hidden=true;dirtyNow()}
 },true);
 function dirtyNow(){dDirty=true}
 $('chart').addEventListener('pointermove',e=>{const p=rel(e);
   if(dMode&&!dG){dG=null}if(dMode){dG=dG||{};dG.hover=p}
+  if(dTmp&&dTmp.type==='c'&&dTmp._stage===3){const t=xt(p.x),pr=yp(p.y);if(t!=null&&pr>0)dTmp.p3={t,price:pr};dirtyNow();if(!own)return}
   if(!own){if(e.pointerType==='mouse'&&!e.buttons){const h=hitD(p.x,p.y,false);$('chart').style.cursor=dMode?'crosshair':h?(h.part==='body'?'move':'grab'):''}if(dMode)dirtyNow();return}
   e.stopPropagation();e.preventDefault();if(!dG)return;
   const t=xt(p.x),pr=yp(p.y);if(t==null||pr==null||pr<=0)return;
   if(dG.kind==='newh'){dTmp.price=+pr.toPrecision(6)}
-  else if(dG.kind==='newt'){dTmp.p2={t,price:pr};if(Math.hypot(p.x-dG.start.x,p.y-dG.start.y)>10)dG.dragged=true}
+  else if(dG.kind==='newt'||dG.kind==='newc'){dTmp.p2={t,price:pr};if(Math.hypot(p.x-dG.start.x,p.y-dG.start.y)>10)dG.dragged=true}
   else{const d=dSel,o=dG.orig;dG.moved=true;
     if(d.type==='h')d.price=+pr.toPrecision(6);
-    else if(dG.kind==='p1')d.p1={t,price:pr};else if(dG.kind==='p2')d.p2={t,price:pr};
-    else{const dx=p.x-dG.start.x,dy=p.y-dG.start.y,mv=q=>{const x=tx(q.t)+dx,y=py(q.price)+dy;return{t:xt(x),price:yp(y)}};const a=mv(o.p1),b=mv(o.p2);if(a.t!=null&&b.t!=null&&a.price>0&&b.price>0){d.p1=a;d.p2=b}}
+    else if(dG.kind==='p1')d.p1={t,price:pr};else if(dG.kind==='p2')d.p2={t,price:pr};else if(dG.kind==='p3')d.p3={t,price:pr};
+    else{const dx=p.x-dG.start.x,dy=p.y-dG.start.y,mv=q=>{const x=tx(q.t)+dx,y=py(q.price)+dy;return{t:xt(x),price:yp(y)}};const a=mv(o.p1),b=mv(o.p2),c3=o.p3?mv(o.p3):null;if(a.t!=null&&b.t!=null&&a.price>0&&b.price>0){d.p1=a;d.p2=b;if(c3&&c3.t!=null&&c3.price>0)d.p3=c3}}
     if($('deP')&&d.type==='h')$('deP').value=d.price}
   dirtyNow()},true);
 function finishT(){const d=dTmp;delete d._wait;dTmp=null;dG=null;if(Math.abs(tx(d.p1.t)-tx(d.p2.t))<3&&Math.abs(py(d.p1.price)-py(d.p2.price))<3){dirtyNow();return}
   S.draw.push(d);saveD();dSel=d;setMode(null);openDEd();dirtyNow()}
+function finishC(){const d=dTmp;delete d._stage;delete d._wait;dTmp=null;dG=null;S.draw.push(d);saveD();dSel=d;setMode(null);openDEd();dirtyNow()}
 function endG(e){if(!own)return;own=false;lockChart(false);
+  if(dG&&dG.kind==='newc'){if(dG.dragged){dTmp._stage=3;dTmp.p3={...dTmp.p2};dG={kind:'stage3'};$('dHint').textContent='Move to place the parallel line, then click / tap'}else{dTmp._wait=true;dG={hover:dG.hover};$('dHint').textContent='Now tap the second point of the first line'}dirtyNow();return}
   if(dG&&dG.kind==='newh'){S.draw.push(dTmp);dSel=dTmp;dTmp=null;dG=null;saveD();setMode(null);openDEd()}
   else if(dG&&dG.kind==='newt'){if(dG.dragged)finishT();else{dTmp._wait=true;dG={hover:dG.hover};$('dHint').textContent='Now tap the second point'}}
   else if(dG){if(dG.moved){saveD();openDEd()}dG=null}
@@ -616,22 +637,25 @@ addEventListener('pointerup',endG,true);addEventListener('pointercancel',endG,tr
 function onChartClick(param){if(dMode||own||!param||!param.point||!det)return;const {x,y}=param.point;if(hitD(x,y,false))return;
   for(const v of det.levels){if(!v.auto)continue;const yy=py(v.price);if(yy!=null&&Math.abs(yy-y)<8){dSel=null;dirtyNow();openAutoEd(v);return}}}
 function setMode(m){dMode=m;dTmp=null;dG=null;document.querySelectorAll('#dMenu button[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
-  $('dHint').textContent=m==='h'?'Click or tap where the line goes':m==='t'?'Drag from the first point to the second (or tap both points)':'';$('dHint').hidden=!m;dirtyNow()}
+  $('dHint').textContent=m==='h'?'Click or tap where the line goes':m==='t'?'Drag from the first point to the second (or tap both points)':m==='c'?'Draw the first line (drag or tap two points), then place the parallel line':'';$('dHint').hidden=!m;dirtyNow()}
 function openDEd(){const d=dSel;if(!d)return;const e=$('dEd');e.hidden=false;
   const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,n])=>`<option value="${k}" ${String(v)===String(k)?'selected':''}>${n}</option>`).join('')}</select>`;
-  e.innerHTML=`<b>${d.type==='h'?'Horizontal line':'Trend line'}</b>
+  const cn=d.type==='c'?chanNow(d):null,pxn=bars.length?bars[bars.length-1].c:0;
+  e.innerHTML=`<b>${d.type==='h'?'Horizontal line':d.type==='c'?'Parallel channel':'Trend line'}</b>${cn?`<small>Now: upper ${esc(fmt(cn.up))} · lower ${esc(fmt(cn.lo))} · price ${pxn>cn.up?'<b style="color:var(--up)">above – broke out</b>':pxn<cn.lo?'<b style="color:var(--dn)">below – broke down</b>':'inside'}</small>`:''}
    <label>Name<input id="deL" value="${esc(d.label||'')}" placeholder="${d.type==='h'?'auto: My support / resistance':'optional'}"></label>
    ${d.type==='h'?`<label>Price<input id="deP" type="number" step="any" value="${d.price}"></label>`:`<div class="row2"><label class="ck"><input id="deXL" type="checkbox" ${d.extL?'checked':''}> Extend left</label><label class="ck"><input id="deXR" type="checkbox" ${d.extR?'checked':''}> Extend right</label></div>`}
+   ${d.type==='c'?`<div class="row2"><label class="ck"><input id="deM" type="checkbox" ${d.mid!==false?'checked':''}> Middle line</label><label class="ck"><input id="deF" type="checkbox" ${d.fill!==false?'checked':''}> Fill</label></div>`:''}
    <div class="row3"><input id="deC" type="color" value="${d.col||DCOL}" aria-label="Colour">${sel('deW',[[1,'1 px'],[2,'2 px'],[3,'3 px'],[4,'4 px']],d.w||2)}${sel('deS',[['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']],d.st||'solid')}</div>
    <div class="row2"><button id="deDup">Duplicate</button><button id="deD" class="dz">Delete</button></div><button id="deK">Done</button>
-   <small>${d.type==='h'?'Drag the line to move it.':'Drag an end point to make it longer, shorter or change the angle. Drag the middle to move it.'}</small>`;
+   <small>${d.type==='h'?'Drag the line to move it.':d.type==='c'?'Drag the ends of the first line to change length/angle, the handle on the parallel line to change the width, anything else to move it.':'Drag an end point to make it longer, shorter or change the angle. Drag the middle to move it.'}</small>`;
   const up=()=>{saveD();dirtyNow()};
   $('deL').oninput=()=>{d.label=$('deL').value.trim();up()};
   if($('deP'))$('deP').onchange=()=>{const v=+$('deP').value;if(v>0){d.price=v;up()}};
   if($('deXL'))$('deXL').onchange=()=>{d.extL=$('deXL').checked;up()};
   if($('deXR'))$('deXR').onchange=()=>{d.extR=$('deXR').checked;up()};
+  if($('deM'))$('deM').onchange=()=>{d.mid=$('deM').checked;up()};if($('deF'))$('deF').onchange=()=>{d.fill=$('deF').checked;up()};
   $('deC').oninput=()=>{d.col=$('deC').value;up()};$('deW').onchange=()=>{d.w=+$('deW').value;up()};$('deS').onchange=()=>{d.st=$('deS').value;up()};
-  $('deDup').onclick=()=>{const c=JSON.parse(JSON.stringify(d));c.id=did();const off=d.type==='h'?1.01:1.02;if(c.type==='h')c.price=+(c.price*off).toPrecision(6);else{c.p1.price*=off;c.p2.price*=off}S.draw.push(c);dSel=c;up();openDEd()};
+  $('deDup').onclick=()=>{const c=JSON.parse(JSON.stringify(d));c.id=did();const off=d.type==='h'?1.01:1.02;if(c.type==='h')c.price=+(c.price*off).toPrecision(6);else{c.p1.price*=off;c.p2.price*=off;if(c.p3)c.p3.price*=off}S.draw.push(c);dSel=c;up();openDEd()};
   $('deD').onclick=()=>{S.draw=S.draw.filter(z=>z!==d);dSel=null;up();e.hidden=true};
   $('deK').onclick=()=>{dSel=null;dirtyNow();e.hidden=true};
 }
