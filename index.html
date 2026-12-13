@@ -47,7 +47,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 </style>
 <nav id="bar" aria-label="Chart controls">
 <span id="tfs" style="display:contents"></span><span class="sep"></span>
-<button id="bRain" aria-pressed="true" title="Show or hide the rainbow bands">Rainbow</button><button id="bLog" aria-pressed="true">Log</button><button id="bAuto" aria-pressed="true" title="Auto-fit the price scale">Auto</button><button id="bFit">Fit</button><button id="bNow">Latest</button>
+<button id="bDraw" aria-pressed="false" title="Draw your own lines">Draw</button><button id="bRain" aria-pressed="true" title="Show or hide the rainbow bands">Rainbow</button><button id="bLog" aria-pressed="true">Log</button><button id="bAuto" aria-pressed="true" title="Auto-fit the price scale">Auto</button><button id="bFit">Fit</button><button id="bNow">Latest</button>
 </nav>
 
 <style>
@@ -107,10 +107,23 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .el input[type=number]{width:62px;min-height:30px;font-size:14px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:0 4px}
 .el select{min-height:30px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:4px}
 .rst{justify-self:start;font-size:12px;color:var(--acc);min-height:30px}
+#dMenu{position:absolute;left:8px;top:58px;z-index:7;display:flex;flex-wrap:wrap;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px}
+#dMenu button{min-height:38px;padding:0 10px;border-radius:6px;border:1px solid var(--line);font-size:13px}
+#dMenu button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+#dHint{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:7;background:var(--acc);color:#fff;padding:6px 12px;border-radius:16px;font-size:13px}
+#dEd{position:absolute;right:76px;top:58px;z-index:8;width:min(300px,calc(100% - 90px));background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+#dEd label{display:grid;gap:3px;color:var(--mut);font-size:12px}#dEd label.ck{display:flex;align-items:center;gap:6px}
+#dEd input:not([type=checkbox]):not([type=color]){min-height:36px;font-size:16px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 8px}
+#dEd input[type=color]{width:100%;height:32px;border:1px solid var(--line);border-radius:6px;background:none}
+#dEd button{min-height:38px;border-radius:6px;border:1px solid var(--line);font-weight:600}#dEd .dz{color:var(--dn)}#dEd small{color:var(--mut)}
+.rstall{min-height:40px;padding:0 14px;border-radius:6px;border:1px solid var(--dn);color:var(--dn);font-weight:600}
 .foot{font-size:11px;color:var(--mut);padding:0 14px 16px}
 </style>
 <main id="main">
 <div id="cw"><div id="chart"></div><div id="lg"></div><div id="msg"></div>
+<div id="dMenu" hidden><button data-m="h" aria-pressed="false">─ Horizontal line</button><button data-m="t" aria-pressed="false">╱ Trend line</button><button id="dClr">Delete all drawings</button></div>
+<div id="dHint" hidden></div>
+<div id="dEd" hidden></div>
 <div id="sc" hidden><div class="sch"><b id="scT"></b><button id="scX" aria-label="Close scenarios">✕</button></div><div id="scB"></div><small>Rough odds: textbook pattern statistics adjusted for the trend on this timeframe. Not a forecast.</small></div></div>
 <aside id="panel" aria-label="Patterns and indicators">
 <h2>Active patterns – what they point to</h2>
@@ -142,6 +155,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <div class="tg" id="tp"></div>
 <div class="tg"><label style="grid-column:1/-1"><input type="checkbox" id="hist">Also show past patterns (faded)</label></div>
 
+<div style="padding:4px 14px 10px"><button id="bReset" class="rstall">Reset all to defaults</button><p class="note2">Resets indicators, models, colours, periods, rainbow and patterns. Your drawings stay (delete them from Draw).</p></div>
 <p class="foot">Data: Binance BTC/USDT, refreshed every 60 s; daily history before Aug 2017 from Coin Metrics (close only). Only patterns live at the latest candle are shown: still forming, or broken in the last 15 candles with the target not yet reached. Dashed arrows project each scenario forward. Patterns are found by fixed rules and are not trading advice.</p>
 </aside>
 </main>

@@ -6,11 +6,13 @@ const A=-16.456483779094803,B=5.673759833501446,LO=-0.70,BW=(1.22-LO)/9;
 const BN=["Fire sale","Strong buy","Accumulate","Still cheap","Fair value","Hold","Heating up","Overheated","Bubble peak"];
 const BC=["#2b59c3","#1fa3c9","#2fb36b","#9ccc3d","#f2d43a","#f5a623","#ef6b2b","#d93a2b","#a3162d"];
 const mid=t=>A+B*Math.log10(Math.max(30,(t-G)/DAY));
-const RBWIN={'1h':720,'4h':540,'8h':540,'12h':730,'1D':1095};
+const RBD={'1h':30,'4h':90,'8h':180,'12h':365,'1D':1095,'1W':0,'1M':0,'3M':0};
+const barMs=tf=>TF[tf].ms||({D:1,W:7,M:30.44,Q:91.31}[TF[tf].agg])*DAY;
+const rbDays=tf=>S.rbWin[tf]!=null?S.rbWin[tf]:RBD[tf];
 let RB={long:true,mid,LO,BW,from:-Infinity};
 function fitRainbow(){
-  const n=bars.length,N=RBWIN[S.tf];
-  if(S.rainMode==='long'||!N||n<60){RB={long:true,mid,LO,BW,from:-Infinity};return}
+  const n=bars.length,d=rbDays(S.tf),N=d?Math.round(d*DAY/barMs(S.tf)):0;
+  if(!N||n<20||N<20){RB={long:true,mid,LO,BW,from:-Infinity};return}
   const w=bars.slice(Math.max(0,n-N)),t0=w[0].t;
   const X=w.map(b=>(b.t-t0)/DAY),Y=w.map(b=>Math.log10(b.c)),m=X.length,mx=X.reduce((a,b)=>a+b,0)/m,my=Y.reduce((a,b)=>a+b,0)/m;
   let sxy=0,sxx=0;for(let k=0;k<m;k++){sxy+=(X[k]-mx)*(Y[k]-my);sxx+=(X[k]-mx)**2}const sl=sxx?sxy/sxx:0;
@@ -18,6 +20,7 @@ function fitRainbow(){
   for(const b of w){const rl=Math.log10(b.l)-f(b.t),rh=Math.log10(b.h)-f(b.t);if(rl<lo)lo=rl;if(rh>hi)hi=rh}
   const pad=(hi-lo)*0.04;RB={long:false,mid:f,LO:lo-pad,BW:(hi-lo+2*pad)/9,from:t0};
 }
+const N0=()=>{const d=rbDays(S.tf);return d?Math.round(d*DAY/barMs(S.tf)):80};
 const bandTF=(t,p)=>Math.max(0,Math.min(8,Math.floor((Math.log10(p)-RB.mid(t)-RB.LO)/RB.BW)));
 const bandOf=(t,p)=>Math.max(0,Math.min(8,Math.floor((Math.log10(p)-mid(t)-LO)/BW)));
 const HOSTS=['https://data-api.binance.vision','https://api.binance.com','https://api1.binance.com'];
@@ -36,9 +39,9 @@ const SPEC={
  grm:[{id:'g16',k:'d',p:350,m:1.6,col:'#f5a623',w:1},{id:'g2',k:'d',p:350,m:2,col:'#ef6b2b',w:1},{id:'g3',k:'d',p:350,m:3,col:'#d93a2b',w:1}],
  pi:[{id:'pi111',k:'d',p:111,m:1,col:'#ff9f43',w:2},{id:'pi350',k:'d',p:350,m:2,col:'#2ecc71',w:2}],
  halv:[{id:'halv',k:'mark',col:'#f5a623',nm:'Halving markers'}]};
-const S={rainMode:'auto',sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}};
-try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{};if(s.rainMode)S.rainMode=s.rainMode}catch(e){}
-const saveS=()=>{try{localStorage.setItem('btcapp.v1',JSON.stringify(S))}catch(e){}};
+const S={rbWin:{},draw:[],hideAuto:[],rainMode:'auto',sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}};
+try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{};if(s.rainMode)S.rainMode=s.rainMode;S.rbWin=s.rbWin||{};S.draw=Array.isArray(s.draw)?s.draw:[];S.hideAuto=Array.isArray(s.hideAuto)?s.hideAuto:[]}catch(e){}
+const saveS=()=>{try{localStorage.setItem('btcapp.v1',JSON.stringify(S,(k,v)=>k[0]==='_'?undefined:v))}catch(e){console.warn('save failed',e)}};
 const sp=id=>{for(const g in SPEC)for(const x of SPEC[g])if(x.id===id)return{...x,...(S.sty[id]||{})};return null};
 const UN=()=>({'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf]);
 function lname(x){if(x.nm)return x.nm;if(x.k==='bar')return x.p+'-'+UN()+' MA';if(x.k==='rsi')return'RSI '+x.p;if(x.k==='wk')return x.p+'-week MA';if(x.k==='d')return x.p+'-day MA'+(x.m!==1?' ×'+x.m:'');return x.id}
@@ -97,7 +100,7 @@ const pal=()=>dark.matches?{bg:'#131722',ink:'#d1d4dc',grid:'#1e222d',line:'#2a2
 const hx=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
 const blend=(c,bg,a)=>{const x=hx(c),y=hx(bg);return'rgb('+x.map((v,k)=>Math.round(y[k]+(v-y[k])*a)).join(',')+')'};
 const fmtT=(sec,withTime)=>{const d=new Date(sec*1000);return withTime?d.toLocaleString(undefined,{day:'numeric',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})};
-let LS=[],LEG=[],gs,scOvl=[],scPl=[],alPl=[],SEL=null,chart,cs,vs,m50,m200,rs,bands=[],ovl=[],rsiOvl=[],plines=[],mk,bars=[],idx=new Map(),det=null;
+let drPL=[],drSer=[],LS=[],LEG=[],gs,scOvl=[],scPl=[],alPl=[],SEL=null,chart,cs,vs,m50,m200,rs,bands=[],ovl=[],rsiOvl=[],plines=[],mk,bars=[],idx=new Map(),det=null;
 function build(){
   const p=pal();if(chart)chart.remove();
   chart=LW.createChart($('chart'),{autoSize:true,
@@ -130,8 +133,8 @@ function build(){
   rs=null;if(S.ind.rsi){rs=chart.addSeries(LW.LineSeries,{color:sp('rsi').col,lineWidth:sp('rsi').w||1,title:lname(sp('rsi')),lineWidth:1,priceLineVisible:false,lastValueVisible:true,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})},1);
     [70,30].forEach(v=>rs.createPriceLine({price:v,color:p.mut,lineWidth:1,lineStyle:2,axisLabelVisible:false}));
     rs.priceScale().applyOptions({mode:0,scaleMargins:{top:.08,bottom:.08}});const ps=chart.panes();if(ps[1])ps[1].setStretchFactor(.22),ps[0].setStretchFactor(.78)}
-  ovl=[];rsiOvl=[];plines=[];scOvl=[];scPl=[];alPl=[];
-  chart.subscribeCrosshairMove(legend);
+  ovl=[];rsiOvl=[];plines=[];scOvl=[];scPl=[];alPl=[];drPL=[];drSer=[];
+  chart.subscribeCrosshairMove(legend);chart.subscribeClick(onChartClick);
   chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
 }
 const sec=t=>Math.floor(t/1000);
@@ -145,8 +148,8 @@ function setData(){maTitles();
   for(const L of LS){const x=sp(L.id);if(x.k!=='bar')continue;const a=PT.sma(c,x.p);L.s.setData(bars.map((b,i)=>a[i]==null?{time:sec(b.t)}:{time:sec(b.t),value:a[i]}))}
   if(rs){const r=PT.rsiOf(c,sp('rsi').p);rs.setData(bars.map((b,i)=>r[i]==null?{time:sec(b.t)}:{time:sec(b.t),value:r[i]}))}
   fitRainbow();
-  for(const {b,s} of bands){const e=b<0?0:b+1;const d=bars.map(x=>x.t<RB.from?{time:sec(x.t)}:{time:sec(x.t),value:10**(RB.mid(x.t)+RB.LO+e*RB.BW)});if(bars.length)for(let k=1;k<=(RB.long?80:Math.round(Math.min(80,(RBWIN[S.tf]||80)*0.15)));k++){const t=futT(k);d.push({time:sec(t),value:10**(RB.mid(t)+RB.LO+e*RB.BW)})}s.setData(d)}
-  modelData();
+  for(const {b,s} of bands){const e=b<0?0:b+1;const d=bars.map(x=>x.t<RB.from?{time:sec(x.t)}:{time:sec(x.t),value:10**(RB.mid(x.t)+RB.LO+e*RB.BW)});if(bars.length)for(let k=1;k<=(RB.long?80:Math.round(Math.min(80,N0()*0.15)));k++){const t=futT(k);d.push({time:sec(t),value:10**(RB.mid(t)+RB.LO+e*RB.BW)})}s.setData(d)}
+  modelData();drawAll();
   patterns();header();
 }
 // ---------- valuation models (computed on daily closes, shown on any timeframe) ----------
@@ -194,7 +197,8 @@ function patterns(){
   const L=det.lines.slice().sort((a,b)=>Math.max(...b.pts.map(p=>p[0]))-Math.max(...a.pts.map(p=>p[0]))).slice(0,S.hist?70:40);
   for(const l of L){const s=lineSeries(l.pts,l);if(s)ovl.push(s)}
   if(rs)for(const l of det.rsiLines.slice(-30)){const s=lineSeries(l.pts,{col:l.col,w:2,dash:2},1);if(s)rsiOvl.push(s)}
-  for(const v of det.levels)plines.push(cs.createPriceLine({price:v.price,color:v.col,lineWidth:1,lineStyle:v.dash||0,axisLabelVisible:true,title:v.title}));
+  for(const v of det.levels){if(v.title&&/^[RS] ×/.test(v.title)&&S.hideAuto.some(h=>Math.abs(h/v.price-1)<0.006))continue;v.auto=/^[RS] ×/.test(v.title||'');v.pl=cs.createPriceLine({price:v.price,color:v.col,lineWidth:1,lineStyle:v.dash||0,axisLabelVisible:true,title:v.title});plines.push(v.pl)}
+  if(0)plines.push(cs.createPriceLine({price:v.price,color:v.col,lineWidth:1,lineStyle:v.dash||0,axisLabelVisible:true,title:v.title}));
   markers();list();drawAlerts();if(SEL)reopen();
 }
 function markers(){
@@ -261,8 +265,10 @@ function rowHTML(k,name,on,g){
   if(k==='rsi')name='RSI '+sp('rsi').p;
   if(k==='bear')name='Bear-market lines ('+SPEC.bear.map(d=>sp(d.id).p).join(' / ')+'-week)';
   if(k==='w200')name=sp('w200').p+'-week MA';
-  if(k==='rain'){name='Rainbow bands'+(S.rainMode==='long'?' (long-term)':' (fits timeframe)');const ed2=`<button class="ed" data-e="rain" aria-expanded="${openEd==='rain'}" aria-label="Rainbow settings">✎</button>`;
-    const body2=openEd==='rain'?`<div class="edp"><label style="display:flex;gap:8px;align-items:center;font-size:12px">Bands <select data-rm="1"><option value="auto" ${S.rainMode!=='long'?'selected':''}>Fit each timeframe (1h–1D)</option><option value="long" ${S.rainMode==='long'?'selected':''}>Long-term on all timeframes</option></select></label><span class="note2">1h: last 30 days · 4h: 90 days · 8h: 180 days · 12h: 1 year · 1D: 3 years · 1W–3M: long-term Bitcoin rainbow.</span></div>`:'';
+  if(k==='rain'){name='Rainbow bands';const ed2=`<button class="ed" data-e="rain" aria-expanded="${openEd==='rain'}" aria-label="Rainbow settings">✎</button>`;
+    const body2=openEd==='rain'?`<div class="edp"><span class="note2">Days of history each timeframe's rainbow is fitted to. Leave empty for the long-term Bitcoin rainbow.</span>`+
+      Object.keys(TF).map(tf=>`<div class="el" style="grid-template-columns:44px 1fr"><b>${tf}</b><label><input type="number" min="5" max="6000" step="1" data-rw="${tf}" value="${rbDays(tf)||''}" placeholder="long-term"> days</label></div>`).join('')+
+      `<button class="rst" data-rr="1">Reset rainbow to default</button></div>`:'';
     return`<div class="lr"><label><input type="checkbox" data-g="rain" ${on?'checked':''}><span class="sws">${sws}</span><span>${esc(name)}</span></label>${ed2}</div>${body2}`}
   const ed=g?`<button class="ed" data-e="${k}" aria-expanded="${openEd===k}" aria-label="Edit ${esc(name)}">✎</button>`:'';
   let body='';
@@ -278,13 +284,14 @@ function panelLines(){
 }
 for(const id of ['ti','tm']){const el=$(id);
   el.addEventListener('change',e=>{const t=e.target;
-    if(t.dataset.rm){S.rainMode=t.value;saveS();rebuild();return}
+    if(t.dataset.rw){const v=t.value.trim()===''?0:Math.round(+t.value);if(v&&!(v>=5&&v<=6000))return;S.rbWin[t.dataset.rw]=v;saveS();rebuild();return}
     if(t.dataset.g){const k=t.dataset.g;if(id==='ti'||k==='rain')S.ind[k]=t.checked?1:0;else S.mod[k]=t.checked?1:0;saveS();rebuild();return}
     if(t.dataset.id){const o=S.sty[t.dataset.id]||(S.sty[t.dataset.id]={});const f=t.dataset.f;
       if(f==='col')o.col=t.value;else if(f==='w')o.w=+t.value;else if(f==='p'){const v=Math.round(+t.value);if(!(v>=2&&v<=2000))return;o.p=v}
       saveS();rebuild()}});
   el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
     if(b.dataset.e){openEd=openEd===b.dataset.e?null:b.dataset.e;panelLines()}
+    if(b.dataset.rr){S.rbWin={};saveS();rebuild();return}
     if(b.dataset.r){for(const d of SPEC[b.dataset.r])delete S.sty[d.id];saveS();rebuild()}});
 }
 panelLines();
@@ -329,7 +336,7 @@ function setAutoY(on){cs.priceScale().applyOptions({autoScale:on});$('bAuto').se
 let pd=null;
 $('chart').addEventListener('pointerdown',e=>{pd={x:e.clientX,y:e.clientY}},true);
 addEventListener('pointerup',()=>{pd=null},true);addEventListener('pointercancel',()=>{pd=null},true);
-$('chart').addEventListener('pointermove',e=>{if(!pd)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;
+$('chart').addEventListener('pointermove',e=>{if(!pd||dDrag)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;
   if(Math.abs(dy)>6&&Math.abs(dy)>Math.abs(dx)*0.5&&cs.priceScale().options().autoScale)setAutoY(false)},true);
 $('bAuto').onclick=()=>setAutoY(!cs.priceScale().options().autoScale);
 
@@ -487,6 +494,95 @@ setInterval(()=>{if(!document.hidden&&live)buildSnap()},300000);
 // ---------- install ----------
 let dp=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;const b=document.createElement('button');b.id='ibtn';b.textContent='Install';b.style.cssText='min-height:40px;padding:0 12px;border-radius:6px;background:var(--acc);color:#fff;font-weight:600';b.onclick=async()=>{dp.prompt();await dp.userChoice;b.remove()};$('top').appendChild(b)});
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+
+
+// ---------- drawings: your own support/resistance and trend lines ----------
+let dMode=null,dFirst=null,dSel=null,dDrag=null;
+const DCOL='#f0b90b';
+const did=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const saveD=()=>saveS();
+function snapT(t){if(!bars.length)return t;let lo=0,hi=bars.length-1;while(hi-lo>1){const m=(lo+hi)>>1;bars[m].t<t?lo=m:hi=m}return Math.abs(bars[lo].t-t)<=Math.abs(bars[hi].t-t)?bars[lo].t:bars[hi].t}
+function drawAll(){
+  if(!cs)return;for(const p of drPL)cs.removePriceLine(p);for(const x of drSer)chart.removeSeries(x);drPL=[];drSer=[];
+  const px=bars.length?bars[bars.length-1].c:0;
+  for(const d of S.draw){const sel=dSel&&dSel.id===d.id;
+    if(d.type==='h'){const lab=d.label||(d.price<px?'My support':'My resistance');d._pl=cs.createPriceLine({price:d.price,color:d.col||DCOL,lineWidth:sel?3:2,lineStyle:0,axisLabelVisible:true,title:lab});drPL.push(d._pl)}
+    if(d.type==='t'&&bars.length){const a=d.p1,b=d.p2;if(a.t===b.t)continue;const sl=(Math.log10(b.price)-Math.log10(a.price))/(b.t-a.t),at=t=>10**(Math.log10(a.price)+sl*(t-a.t));
+      const pts=new Map();const t1=snapT(Math.min(a.t,b.t)),t2=snapT(Math.max(a.t,b.t));pts.set(t1,at(t1));pts.set(t2,at(t2));
+      if(d.ext){for(const k of [Math.round(bars.length*0.0)]){}const te=futT(20);pts.set(te,at(te))}
+      const data=[...pts.entries()].sort((x,y)=>x[0]-y[0]).map(([t,v])=>({time:sec(t),value:v}));
+      if(data.length<2||data[0].time===data[1].time)continue;
+      const ser=chart.addSeries(LW.LineSeries,{color:d.col||DCOL,lineWidth:sel?3:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null,title:d.label||''});ser.setData(data);d._ser=ser;drSer.push(ser)}}
+}
+function hit(x,y){
+  let best=null,bd=10;
+  for(const d of S.draw){
+    if(d.type==='h'){const yy=cs.priceToCoordinate(d.price);if(yy!=null&&Math.abs(yy-y)<bd){bd=Math.abs(yy-y);best={d}}}
+    if(d.type==='t'){const ts=chart.timeScale(),x1=ts.timeToCoordinate(sec(snapT(d.p1.t))),x2=ts.timeToCoordinate(sec(snapT(d.p2.t))),y1=cs.priceToCoordinate(d.p1.price),y2=cs.priceToCoordinate(d.p2.price);
+      if([x1,x2,y1,y2].some(v=>v==null))continue;let X2=x2,Y2=y2;if(d.ext){const w=$('chart').clientWidth;X2=x1+(x2-x1)*((w-x1)/((x2-x1)||1));Y2=y1+(y2-y1)*((w-x1)/((x2-x1)||1))}
+      const dx=X2-x1,dy=Y2-y1,L=dx*dx+dy*dy||1,u=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/L)),dist=Math.hypot(x-(x1+u*dx),y-(y1+u*dy));if(dist<bd){bd=dist;best={d}}}}
+  if(best)return best;
+  if(det)for(const v of det.levels){if(!v.auto)continue;const yy=cs.priceToCoordinate(v.price);if(yy!=null&&Math.abs(yy-y)<8)return{auto:v}}
+  return null;
+}
+function onChartClick(param,own){
+  if(!param||!param.point)return;if(dMode&&!own)return;const {x,y}=param.point,price=cs.coordinateToPrice(y);if(price==null)return;
+  const t=param.time!=null?param.time*1000:(chart.timeScale().coordinateToTime(x)??null)*1000;
+  if(dMode==='h'){S.draw.push({id:did(),type:'h',price:+price.toPrecision(6),col:DCOL});saveD();setMode(null);dSel=S.draw[S.draw.length-1];drawAll();openDEd();return}
+  if(dMode==='t'){if(!t)return;if(!dFirst){dFirst={t:snapT(t),price};$('dHint').textContent='Tap the second point';return}
+    S.draw.push({id:did(),type:'t',p1:dFirst,p2:{t:snapT(t),price},col:DCOL,ext:true});saveD();dFirst=null;setMode(null);dSel=S.draw[S.draw.length-1];drawAll();openDEd();return}
+  const h=hit(x,y);
+  if(h&&h.d){dSel=h.d;drawAll();openDEd()}else if(h&&h.auto){dSel=null;drawAll();openAutoEd(h.auto)}else if(dSel||!$('dEd').hidden){dSel=null;drawAll();$('dEd').hidden=true}
+}
+function setMode(m){dMode=m;dFirst=null;document.querySelectorAll('#dMenu button[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
+  $('dHint').textContent=m==='h'?'Tap the chart where the line should go':m==='t'?'Tap the first point':'';$('dHint').hidden=!m;$('bDraw').setAttribute('aria-pressed',!!m||!$('dMenu').hidden)}
+function openDEd(){const d=dSel;if(!d)return;const e=$('dEd');e.hidden=false;
+  e.innerHTML=`<b>${d.type==='h'?'Horizontal line':'Trend line'}</b>
+   <label>Name<input id="deL" value="${esc(d.label||'')}" placeholder="${d.type==='h'?'auto: support / resistance':'optional'}"></label>
+   ${d.type==='h'?`<label>Price<input id="deP" type="number" step="any" value="${d.price}"></label>`:`<label class="ck"><input id="deX" type="checkbox" ${d.ext?'checked':''}> Extend right</label>`}
+   <input id="deC" type="color" value="${d.col||DCOL}" aria-label="Colour">
+   <button id="deD" class="dz">Delete</button><button id="deK">Done</button>
+   ${d.type==='h'?'<small>Drag the line on the chart to move it.</small>':''}`;
+  $('deL').onchange=()=>{d.label=$('deL').value.trim();saveD();drawAll()};
+  if($('deP'))$('deP').onchange=()=>{const v=+$('deP').value;if(v>0){d.price=v;saveD();drawAll()}};
+  if($('deX'))$('deX').onchange=()=>{d.ext=$('deX').checked;saveD();drawAll()};
+  $('deC').onchange=()=>{d.col=$('deC').value;saveD();drawAll()};
+  $('deD').onclick=()=>{S.draw=S.draw.filter(z=>z!==d);dSel=null;saveD();drawAll();e.hidden=true};
+  $('deK').onclick=()=>{dSel=null;drawAll();e.hidden=true};
+}
+function openAutoEd(v){const e=$('dEd');e.hidden=false;
+  e.innerHTML=`<b>Detected level ${esc(fmt(v.price))}</b><small>${esc(v.title)} – found automatically from past turning points.</small>
+   <button id="aeK">Make it my line (editable)</button><button id="aeH" class="dz">Hide this level</button><button id="aeC">Close</button>`;
+  $('aeK').onclick=()=>{S.hideAuto.push(v.price);S.draw.push({id:did(),type:'h',price:+v.price.toPrecision(6),col:v.col,label:''});dSel=S.draw[S.draw.length-1];saveD();patterns();drawAll();openDEd()};
+  $('aeH').onclick=()=>{S.hideAuto.push(v.price);saveD();patterns();e.hidden=true};
+  $('aeC').onclick=()=>{e.hidden=true};
+}
+// taps while drawing (handled here so quick taps are never merged into a double-click)
+let dTap=null;
+$('chart').addEventListener('pointerdown',e=>{if(dMode)dTap={x:e.clientX,y:e.clientY}},true);
+$('chart').addEventListener('pointerup',e=>{if(!dMode||!dTap)return;const mv=Math.hypot(e.clientX-dTap.x,e.clientY-dTap.y);dTap=null;if(mv>8)return;
+  const r=$('chart').getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,tm=chart.timeScale().coordinateToTime(x);
+  onChartClick({point:{x,y},time:tm},true)},true);
+// drag horizontal lines
+$('chart').addEventListener('pointerdown',e=>{if(dMode)return;const r=$('chart').getBoundingClientRect(),y=e.clientY-r.top;
+  const d=S.draw.find(z=>z.type==='h'&&Math.abs((cs.priceToCoordinate(z.price)??-99)-y)<10);if(!d)return;
+  dDrag={d,y0:y};dSel=d;chart.applyOptions({handleScroll:false,handleScale:false});e.stopPropagation()},true);
+addEventListener('pointermove',e=>{if(!dDrag)return;const r=$('chart').getBoundingClientRect(),p=cs.coordinateToPrice(e.clientY-r.top);if(p==null||p<=0)return;dDrag.d.price=+p.toPrecision(6);dDrag.moved=true;
+  if(dDrag.d._pl)dDrag.d._pl.applyOptions({price:dDrag.d.price});if($('deP'))$('deP').value=dDrag.d.price},true);
+addEventListener('pointerup',()=>{if(!dDrag)return;const m=dDrag.moved;dDrag=null;chart.applyOptions({handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},handleScale:true});if(m){saveD();drawAll();openDEd()}},true);
+$('bDraw').onclick=()=>{const m=$('dMenu');m.hidden=!m.hidden;if(m.hidden)setMode(null);$('bDraw').setAttribute('aria-pressed',!m.hidden)};
+$('dMenu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.m)setMode(dMode===b.dataset.m?null:b.dataset.m);
+  if(b.id==='dClr'){if(b.dataset.armed){S.draw=[];S.hideAuto=[];dSel=null;saveD();patterns();drawAll();$('dEd').hidden=true;b.textContent='Delete all drawings';delete b.dataset.armed}else{b.dataset.armed=1;b.textContent='Tap again to delete all';setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent='Delete all drawings'}},3000)}}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){setMode(null);$('dEd').hidden=true;dSel=null;drawAll()}if((e.key==='Delete'||e.key==='Backspace')&&dSel&&document.activeElement.tagName!=='INPUT'){S.draw=S.draw.filter(z=>z!==dSel);dSel=null;saveD();drawAll();$('dEd').hidden=true}});
+
+// ---------- reset everything ----------
+$('bReset').onclick=e=>{const b=e.currentTarget;
+  if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to reset all settings';setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent='Reset all to defaults'}},4000);return}
+  delete b.dataset.armed;b.textContent='Reset all to defaults';
+  Object.assign(S,{log:true,hist:0,rainMode:'auto',rbWin:{},sty:{},hideAuto:[],mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}});
+  saveS();$('bLog').setAttribute('aria-pressed',true);document.querySelectorAll('#tp input[data-k]').forEach(i=>i.checked=!!S.pat[i.dataset.k]);$('hist').checked=false;
+  rebuild();view();setAutoY(true)};
 
 // ---------- start ----------
 (async()=>{
