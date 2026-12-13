@@ -11,9 +11,9 @@ const HOSTS=['https://data-api.binance.vision','https://api.binance.com','https:
 const TF={'1h':{api:'1h',ms:36e5,init:160},'4h':{api:'4h',ms:144e5,init:160},'8h':{api:'8h',ms:288e5,init:150},'12h':{api:'12h',ms:432e5,init:150},
   '1D':{agg:'D',init:300},'1W':{agg:'W',init:220},'1M':{agg:'M',init:1e4},'3M':{agg:'Q',init:1e4}};
 const IND=[['vol','Volume'],['ma','MA 50 / 200'],['rsi','RSI 14']];
-const MOD=[['rain','Rainbow bands'],['pl','Power-law corridor'],['w200','200-week MA'],['mayer','Mayer Multiple bands'],['grm','Golden Ratio Multiplier'],['pi','Pi Cycle Top'],['halv','Halvings']];
+const MOD=[['rain','Rainbow bands'],['pl','Power-law corridor'],['w200','200-week MA'],['bear','Bear-market lines (200/300/400-week)'],['mayer','Mayer Multiple bands'],['grm','Golden Ratio Multiplier'],['pi','Pi Cycle Top'],['halv','Halvings']];
 const PAT=[['sr','Support / resistance'],['chan','Channels'],['tri','Triangles'],['wedge','Wedges'],['dbl','Double top / bottom'],['hs','Head & shoulders'],['fib','Fibonacci'],['cross','Golden / death cross'],['div','RSI divergence'],['eng','Engulfing'],['ham','Hammer / shooting star'],['star','Morning / evening star']];
-const S={tf:'1D',log:true,hist:0,mod:{pl:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}};
+const S={tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}};
 try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{})}catch(e){}
 const saveS=()=>{try{localStorage.setItem('btcapp.v1',JSON.stringify(S))}catch(e){}};
 const fmt=PT.fmt,fmtV=v=>v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(2)+'M':v>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0);
@@ -97,12 +97,13 @@ function build(){
   m50=S.ind.ma?chart.addSeries(LW.LineSeries,{color:'#2962ff',lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}):null;
   mods=[];const ml=(key,col,w,dash,title)=>{const x=chart.addSeries(LW.LineSeries,{color:col,lineWidth:w,lineStyle:dash||0,priceLineVisible:false,lastValueVisible:!!title,title:title||'',crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null});mods.push({key,s:x});return x};
   if(S.mod.pl){ml('plS','#26a69a',2,2,'PL support');ml('plT','#ef5350',2,2,'PL tops')}
-  if(S.mod.w200)ml('w200','#c77dff',3,0,'200W');
+  if(S.mod.w200&&!S.mod.bear)ml('w200','#c77dff',3,0,'200W');
+  if(S.mod.bear){ml('wk200','#ef5350',2,0,'200W');ml('wk300','#b388ff',2,0,'300W');ml('wk400','#2ecc71',2,0,'400W')}
   if(S.mod.mayer){ml('may08','#26a69a',1,1,'0.8×');ml('may1','#8a8f99',1,1,'200D');ml('may24','#ef5350',1,1,'2.4×')}
   if(S.mod.grm){ml('g16','#f5a623',1,0,'1.6×');ml('g2','#ef6b2b',1,0,'2×');ml('g3','#d93a2b',1,0,'3×')}
   if(S.mod.pi){ml('pi111','#ff9f43',2,0,'111D');ml('pi350','#2ecc71',2,0,'2×350D')}
   cs=chart.addSeries(LW.CandlestickSeries,{upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
-  mk=LW.createSeriesMarkers(cs,[]);gs=chart.addSeries(LW.CandlestickSeries,{priceLineVisible:false,lastValueVisible:false,upColor:'rgba(38,166,154,.32)',downColor:'rgba(239,83,80,.32)',borderVisible:false,wickUpColor:'rgba(38,166,154,.45)',wickDownColor:'rgba(239,83,80,.45)'});cs.priceScale().applyOptions({mode:S.log?1:0});
+  mk=LW.createSeriesMarkers(cs,[]);cs.priceScale().applyOptions({scaleMargins:{top:0.06,bottom:0.08}});gs=chart.addSeries(LW.CandlestickSeries,{priceLineVisible:false,lastValueVisible:false,upColor:'rgba(38,166,154,.32)',downColor:'rgba(239,83,80,.32)',borderVisible:false,wickUpColor:'rgba(38,166,154,.45)',wickDownColor:'rgba(239,83,80,.45)'});cs.priceScale().applyOptions({mode:S.log?1:0});
   rs=null;if(S.ind.rsi){rs=chart.addSeries(LW.LineSeries,{color:'#9c6ade',lineWidth:1,priceLineVisible:false,lastValueVisible:true,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})},1);
     [70,30].forEach(v=>rs.createPriceLine({price:v,color:p.mut,lineWidth:1,lineStyle:2,axisLabelVisible:false}));
     rs.priceScale().applyOptions({mode:0,scaleMargins:{top:.08,bottom:.08}});const ps=chart.panes();if(ps[1])ps[1].setStretchFactor(.22),ps[0].setStretchFactor(.78)}
@@ -127,9 +128,16 @@ const PLS=[-15.913351386524893,5.438381225280273],PLT=[-9.53904521237013,3.89616
 let DM=null;
 function dailyModels(){
   if(DM&&DM.n===daily.length&&DM.last===daily[daily.length-1].c)return DM;
-  const c=daily.map(b=>b.c);DM={n:daily.length,last:c[c.length-1],t0:daily[0].t,s111:PT.sma(c,111),s200:PT.sma(c,200),s350:PT.sma(c,350),s1400:PT.sma(c,1400)};return DM;
+  const c=daily.map(b=>b.c);DM={n:daily.length,last:c[c.length-1],t0:daily[0].t,s111:PT.sma(c,111),s200:PT.sma(c,200),s350:PT.sma(c,350),s1400:PT.sma(c,1400)};
+  // weekly-close (Sunday) moving averages, held through the following week
+  const wc=[],wi=[];daily.forEach((b,i)=>{if(new Date(b.t).getUTCDay()===0){wc.push(b.c);wi.push(i)}});
+  for(const n of [200,300,400]){const w=PT.sma(wc,n),o=new Array(daily.length).fill(null);let k=-1;
+    for(let i=0;i<daily.length;i++){while(k+1<wi.length&&wi[k+1]<=i)k++;
+      if(k>=0){const cur=i===wi[k]?w[k]:(k+1<wc.length+1?(()=>{const a=wc.slice(Math.max(0,k-n+2),k+1);return a.length===n-1?(a.reduce((x,y)=>x+y,0)+daily[i].c)/n:null})():null);o[i]=cur}}
+    DM['w'+n]=o}
+  return DM;
 }
-function modelAt(t){const m=dailyModels(),k=Math.max(0,Math.min(m.n-1,Math.floor((t-m.t0)/DAY)));return{s111:m.s111[k],s200:m.s200[k],s350:m.s350[k],s1400:m.s1400[k]}}
+function modelAt(t){const m=dailyModels(),k=Math.max(0,Math.min(m.n-1,Math.floor((t-m.t0)/DAY)));return{s111:m.s111[k],s200:m.s200[k],s350:m.s350[k],s1400:m.s1400[k],w200:m.w200[k],w300:m.w300[k],w400:m.w400[k]}}
 const plAt=(t,p)=>10**(p[0]+p[1]*Math.log10(Math.max(30,(t-G)/DAY)));
 function modelData(){
   if(!mods.length||!bars.length)return;
@@ -139,7 +147,7 @@ function modelData(){
     const pts=[];
     const add=(t,v)=>pts.push(v==null||!isFinite(v)?{time:sec(t)}:{time:sec(t),value:v});
     for(const b of bars){const t=Math.min(b.t+span0,daily[daily.length-1].t),m=modelAt(t);
-      const v={plS:plAt(t,PLS),plT:plAt(t,PLT),w200:m.s1400,may08:m.s200&&m.s200*0.8,may1:m.s200,may24:m.s200&&m.s200*2.4,g16:m.s350&&m.s350*1.6,g2:m.s350&&m.s350*2,g3:m.s350&&m.s350*3,pi111:m.s111,pi350:m.s350&&m.s350*2}[key];add(b.t,v)}
+      const v={plS:plAt(t,PLS),plT:plAt(t,PLT),w200:m.s1400,may08:m.s200&&m.s200*0.8,may1:m.s200,may24:m.s200&&m.s200*2.4,g16:m.s350&&m.s350*1.6,g2:m.s350&&m.s350*2,g3:m.s350&&m.s350*3,pi111:m.s111,pi350:m.s350&&m.s350*2,wk200:m.w200,wk300:m.w300,wk400:m.w400}[key];add(b.t,v)}
     if(key==='plS'||key==='plT')for(const t of fut)add(t,plAt(t,key==='plS'?PLS:PLT));
     s.setData(pts);
   }
@@ -148,6 +156,7 @@ function modelText(t,p){
   const m=modelAt(t),o=[];
   if(S.mod.pl){const lo=plAt(t,PLS),hi=plAt(t,PLT);o.push('Power law '+Math.round(100*Math.log(p/lo)/Math.log(hi/lo))+'% of corridor')}
   if(S.mod.w200&&m.s1400)o.push('200W MA '+fmt(m.s1400)+' ('+((p/m.s1400-1)*100).toFixed(0)+'%)');
+  if(S.mod.bear&&m.w300){const nx=[[m.w200,'200W'],[m.w300,'300W'],[m.w400,'400W']].filter(x=>x[0]).map(x=>x[1]+' '+fmt(x[0])+(p>=x[0]?' ✓':' ✗'));o.push(nx.join(' / '))}
   if(S.mod.mayer&&m.s200)o.push('Mayer '+(p/m.s200).toFixed(2));
   if(S.mod.grm&&m.s350)o.push('350D×'+(p/m.s350).toFixed(2));
   if(S.mod.pi&&m.s111&&m.s350)o.push('Pi gap '+((m.s111/(2*m.s350)-1)*100).toFixed(0)+'%');
@@ -374,7 +383,7 @@ async function buildSnap(){
     const bi=bandOf(d[d.length-1].t,lp),tv=10**mid(d[d.length-1].t);
     out.push(`Rainbow: "${BN[bi]}" band, trend line ${fmt(tv)} (${((lp/tv-1)*100).toFixed(0)}% vs trend).`);
     {const t=d[d.length-1].t,m=modelAt(t),lo=plAt(t,PLS),hi=plAt(t,PLT);
-     out.push(`Models: power-law corridor ${fmt(lo)}–${fmt(hi)} (price at ${Math.round(100*Math.log(lp/lo)/Math.log(hi/lo))}% of it) · 200W MA ${fmt(m.s1400)} (${((lp/m.s1400-1)*100).toFixed(0)}%) · Mayer Multiple ${(lp/m.s200).toFixed(2)} · price/350D ${(lp/m.s350).toFixed(2)} · Pi Cycle gap ${((m.s111/(2*m.s350)-1)*100).toFixed(0)}% (top signal at 0%).`)}
+     out.push(`Models: power-law corridor ${fmt(lo)}–${fmt(hi)} (price at ${Math.round(100*Math.log(lp/lo)/Math.log(hi/lo))}% of it) · weekly-close MAs 200W ${fmt(m.w200)} / 300W ${fmt(m.w300)} / 400W ${fmt(m.w400)} (price ${lp>=m.w300?'above':'below'} 300W, ${lp>=m.w400?'above':'below'} 400W) · Mayer Multiple ${(lp/m.s200).toFixed(2)} · price/350D ${(lp/m.s350).toFixed(2)} · Pi Cycle gap ${((m.s111/(2*m.s350)-1)*100).toFixed(0)}% (top signal at 0%).`)}
     for(const tf of Object.keys(TF)){
       const b=getBars(tf);if(!b||b.length<30){out.push(`\n[${tf}] no data`);continue}
       const c=b.map(x=>x.c),n=b.length,r=PT.rsiOf(c),a50=PT.sma(c,50),a200=PT.sma(c,200),x=b[n-1],ch=(x.c/b[n-2].c-1)*100;
