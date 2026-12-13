@@ -11,6 +11,7 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#131722);--bg2:light-dark(#f4f5f8,#1e222d);--ink:light-dark(#131722,#d1d4dc);--mut:light-dark(#6a6f7d,#868b98);--line:light-dark(#e0e3eb,#2a2e39);--up:#26a69a;--dn:#ef5350;--acc:#2962ff}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:grid;grid-template-rows:auto auto 1fr;height:100dvh;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -117,6 +118,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #dEd input[type=color]{width:100%;height:32px;border:1px solid var(--line);border-radius:6px;background:none}
 #dEd button{min-height:38px;border-radius:6px;border:1px solid var(--line);font-weight:600}#dEd .dz{color:var(--dn)}#dEd small{color:var(--mut)}
 .rstall{min-height:40px;padding:0 14px;border-radius:6px;border:1px solid var(--dn);color:var(--dn);font-weight:600}
+.lr0{font-size:13px;font-weight:600;padding:0 4px;min-height:38px;display:flex;align-items:center}
+.pf{display:grid;grid-template-columns:1fr 74px;gap:8px;align-items:center;font-size:12px;color:var(--mut)}
+.pf input[type=number]{min-height:32px;font-size:14px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:0 6px;width:74px}
+.pf:has(input[type=checkbox]){display:flex;gap:8px}
 .foot{font-size:11px;color:var(--mut);padding:0 14px 16px}
 </style>
 <main id="main">
@@ -152,7 +157,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <h2>Indicators</h2>
 <div class="ll" id="ti"></div>
 <h2>Patterns</h2>
-<div class="tg" id="tp"></div>
+<div class="ll" id="tp"></div>
 <div class="tg"><label style="grid-column:1/-1"><input type="checkbox" id="hist">Also show past patterns (faded)</label></div>
 
 <div style="padding:4px 14px 10px"><button id="bReset" class="rstall">Reset all to defaults</button><p class="note2">Resets indicators, models, colours, periods, rainbow and patterns. Your drawings stay (delete them from Draw).</p></div>

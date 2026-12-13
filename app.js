@@ -28,7 +28,14 @@ const TF={'1h':{api:'1h',ms:36e5,init:160},'4h':{api:'4h',ms:144e5,init:160},'8h
   '1D':{agg:'D',init:300},'1W':{agg:'W',init:220},'1M':{agg:'M',init:1e4},'3M':{agg:'Q',init:1e4}};
 const IND=[['vol','Volume'],['ma','Moving averages'],['rsi','RSI']];
 const MOD=[['rain','Rainbow bands'],['pl','Power-law corridor'],['w200','200-week MA'],['bear','Bear-market lines (200/300/400-week)'],['mayer','Mayer Multiple bands'],['grm','Golden Ratio Multiplier'],['pi','Pi Cycle Top'],['halv','Halvings']];
-const PAT=[['sr','Support / resistance'],['chan','Channels'],['tri','Triangles'],['wedge','Wedges'],['dbl','Double top / bottom'],['hs','Head & shoulders'],['fib','Fibonacci'],['cross','Golden / death cross'],['div','RSI divergence'],['eng','Engulfing'],['ham','Hammer / shooting star'],['star','Morning / evening star']];
+const PAT=[['hs','Head & shoulders (+ inverse)'],['dbl','Double top / bottom'],['wedge','Rising / falling wedge'],['flag','Bull / bear flag'],['pennant','Pennant'],['tri','Triangles (asc / desc / sym)'],['cup','Cup & handle'],['rect','Rectangle (range)'],['diamond','Diamond'],['chan','Channels'],['sr','Support / resistance'],['fib','Fibonacci'],['cross','Golden / death cross'],['div','RSI divergence'],['eng','Engulfing'],['ham','Hammer / shooting star'],['star','Morning / evening star']];
+const PF={g:[['sens','Swing sensitivity (× ATR) – higher finds fewer, bigger patterns',1,6,0.1],['recent','Keep broken patterns active for (bars)',3,100,1],['form','Max age of a forming pattern (bars)',10,300,1],['cap','Max target distance (%)',10,200,5],['vol','Breakout must come on rising volume (1.2× average)','chk']],
+ dbl:[['tol','Peaks/troughs equal within (× ATR)',0.2,3,0.1],['depth','Min dip between them (× ATR)',1,8,0.1]],hs:[['tol','Shoulders equal within (× ATR)',0.3,4,0.1]],
+ tri:[['minLen','Min length (bars)',5,200,1]],wedge:[['minLen','Min length (bars)',5,200,1]],chan:[['minLen','Min length (bars)',5,200,1]],
+ flag:[['pole','Min pole height (× ATR)',2,15,0.5],['maxLen','Max flag length (bars)',4,60,1],['retr','Max pullback (% of pole)',20,80,5]],pennant:[['pole','Min pole height (× ATR)',2,15,0.5],['maxLen','Max pennant length (bars)',4,60,1]],
+ cup:[['minLen','Min cup length (bars)',10,300,1],['maxDepth','Max cup depth (%)',10,80,1],['handleRetr','Max handle pullback (% of cup)',10,80,5]],
+ rect:[['minLen','Min length (bars)',5,300,1],['tol','Flat within (× ATR)',0.3,4,0.1]],diamond:[['minLen','Min length (bars)',10,300,1]],
+ sr:[['touches','Min touches per level',2,8,1],['count','Levels shown above and below',1,5,1]],div:[['look','Max bars between the two swings',10,200,5]]};
 const SPEC={
  ma:[{id:'ma1',k:'bar',p:50,col:'#2962ff',w:1},{id:'ma2',k:'bar',p:200,col:'#e8b730',w:2}],
  rsi:[{id:'rsi',k:'rsi',p:14,col:'#9c6ade',w:1}],
@@ -39,8 +46,8 @@ const SPEC={
  grm:[{id:'g16',k:'d',p:350,m:1.6,col:'#f5a623',w:1},{id:'g2',k:'d',p:350,m:2,col:'#ef6b2b',w:1},{id:'g3',k:'d',p:350,m:3,col:'#d93a2b',w:1}],
  pi:[{id:'pi111',k:'d',p:111,m:1,col:'#ff9f43',w:2},{id:'pi350',k:'d',p:350,m:2,col:'#2ecc71',w:2}],
  halv:[{id:'halv',k:'mark',col:'#f5a623',nm:'Halving markers'}]};
-const S={rbWin:{},draw:[],hideAuto:[],rainMode:'auto',sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}};
-try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{};if(s.rainMode)S.rainMode=s.rainMode;S.rbWin=s.rbWin||{};S.draw=Array.isArray(s.draw)?s.draw:[];S.hideAuto=Array.isArray(s.hideAuto)?s.hideAuto:[]}catch(e){}
+const S={rbWin:{},draw:[],hideAuto:[],rainMode:'auto',sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1,flag:1,pennant:1,cup:1,rect:1,diamond:1},pcfg:{}};
+try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{};if(s.rainMode)S.rainMode=s.rainMode;S.rbWin=s.rbWin||{};S.draw=Array.isArray(s.draw)?s.draw:[];S.hideAuto=Array.isArray(s.hideAuto)?s.hideAuto:[];S.pcfg=s.pcfg||{}}catch(e){}
 const saveS=()=>{try{localStorage.setItem('btcapp.v1',JSON.stringify(S,(k,v)=>k[0]==='_'?undefined:v))}catch(e){console.warn('save failed',e)}};
 const sp=id=>{for(const g in SPEC)for(const x of SPEC[g])if(x.id===id)return{...x,...(S.sty[id]||{})};return null};
 const UN=()=>({'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf]);
@@ -193,7 +200,7 @@ function lineSeries(pts,o,pane){
   s.setData(data);return s;
 }
 function patterns(){
-  clearOvl();det=PT.detect(bars,S.pat,{hist:S.hist,cap:isIntra(S.tf)?0.35:0.6});
+  clearOvl();det=PT.detect(bars,S.pat,{hist:S.hist,cap:isIntra(S.tf)?0.35:0.6,cfg:S.pcfg});
   const L=det.lines.slice().sort((a,b)=>Math.max(...b.pts.map(p=>p[0]))-Math.max(...a.pts.map(p=>p[0]))).slice(0,S.hist?70:40);
   for(const l of L){const s=lineSeries(l.pts,l);if(s)ovl.push(s)}
   if(rs)for(const l of det.rsiLines.slice(-30)){const s=lineSeries(l.pts,{col:l.col,w:2,dash:2},1);if(s)rsiOvl.push(s)}
@@ -254,7 +261,27 @@ $('tfs').innerHTML=Object.keys(TF).map(k=>`<button data-tf="${k}" aria-pressed="
 const togs=(el,arr,obj,fn)=>{$(el).innerHTML=arr.map(([k,n])=>`<label><input type="checkbox" data-k="${k}" ${obj[k]?'checked':''}>${esc(n)}</label>`).join('');
   $(el).addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;obj[k]=e.target.checked?1:0;saveS();fn()})};
 /* indicator & model rows rendered by panelLines() */
-togs('tp',PAT,S.pat,()=>patterns());
+let openPE=null;
+const PSW={sr:'<i style="border-top:3px solid #26a69a"></i><i style="border-top:3px solid #ef5350"></i>',fib:'<i style="border-top:3px dashed #9c6ade"></i>',cross:'<i class="sq" style="background:#e8b730;border-radius:50%"></i><i class="sq" style="background:#8a8f99;border-radius:50%"></i>',div:'<i style="border-top:3px dashed #26a69a"></i>',eng:'<i class="sq" style="background:#26a69a"></i><i class="sq" style="background:#ef5350"></i>',ham:'<i class="sq" style="background:#26a69a"></i><i class="sq" style="background:#ef5350"></i>',star:'<i class="sq" style="background:#26a69a"></i><i class="sq" style="background:#ef5350"></i>'};
+const pcv=(k,f)=>{const o=S.pcfg[k]||{};return o[f]!=null?o[f]:(PT.PDEF[k]||{})[f]};
+function renderPat(){
+  const fld=(k,[f,lab,mn,mx,st])=>mn==='chk'?`<label class="pf"><input type="checkbox" data-pk="${k}" data-pf="${f}" ${pcv(k,f)?'checked':''}> ${esc(lab)}</label>`:`<label class="pf">${esc(lab)}<input type="number" data-pk="${k}" data-pf="${f}" min="${mn}" max="${mx}" step="${st}" value="${pcv(k,f)}"></label>`;
+  let h=`<div class="lr"><span class="lr0">Detection settings</span><button class="ed" data-pe="g" aria-expanded="${openPE==='g'}" aria-label="Edit detection settings">✎</button></div>`;
+  if(openPE==='g')h+=`<div class="edp">${PF.g.map(x=>fld('g',x)).join('')}<button class="rst" data-pr="g">Reset to default</button></div>`;
+  for(const [k,n] of PAT){const col=pcv(k,'col'),edit=!!(PF[k]||col);
+    h+=`<div class="lr"><label><input type="checkbox" data-p="${k}" ${S.pat[k]?'checked':''}><span class="sws">${col?`<i style="border-top:3px solid ${col}"></i>`:(PSW[k]||'')}</span><span>${esc(n)}</span></label>${edit?`<button class="ed" data-pe="${k}" aria-expanded="${openPE===k}" aria-label="Edit ${esc(n)}">✎</button>`:''}</div>`;
+    if(openPE===k)h+=`<div class="edp">${col?`<div class="el" style="grid-template-columns:30px 1fr"><input type="color" data-pk="${k}" data-pf="col" value="${col}" aria-label="Colour"><span>Line colour</span></div>`:''}${(PF[k]||[]).map(x=>fld(k,x)).join('')}<button class="rst" data-pr="${k}">Reset to default</button></div>`}
+  $('tp').innerHTML=h;
+}
+$('tp').addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.p){S.pat[t.dataset.p]=t.checked?1:0;saveS();patterns();return}
+  if(t.dataset.pk){const k=t.dataset.pk,f=t.dataset.pf,o=S.pcfg[k]||(S.pcfg[k]={});
+    if(t.type==='checkbox')o[f]=t.checked?1:0;else if(t.type==='color')o[f]=t.value;else{const v=+t.value;if(!isFinite(v)||v<+t.min||v>+t.max){t.value=pcv(k,f);return}o[f]=v}
+    saveS();patterns();renderPat()}});
+$('tp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.pe){openPE=openPE===b.dataset.pe?null:b.dataset.pe;renderPat()}
+  if(b.dataset.pr){delete S.pcfg[b.dataset.pr];saveS();patterns();renderPat()}});
+renderPat();
 const rebuild=()=>{const r=chart.timeScale().getVisibleLogicalRange();build();setData();if(r)chart.timeScale().setVisibleLogicalRange(r);$('bRain').setAttribute('aria-pressed',!!S.ind.rain);panelLines()};
 let openEd=null;
 function sw(x){const st=x.dash===2?'dashed':x.dash===1?'dotted':'solid';return x.k==='mark'?`<i class="sq" style="background:${x.col}"></i>`:`<i style="border-top:${Math.max(2,x.w||1)+1}px ${st} ${x.col}"></i>`}
@@ -341,16 +368,17 @@ $('chart').addEventListener('pointermove',e=>{if(!pd||dDrag)return;const dx=e.cl
 $('bAuto').onclick=()=>setAutoY(!cs.priceScale().options().autoScale);
 
 // ---------- scenarios & ghost candles ----------
-const BASE={'Ascending triangle':64,'Descending triangle':36,'Symmetrical triangle':50,'Rising wedge':38,'Falling wedge':66,'Rising channel':58,'Falling channel':42};
+const BASE={'Rectangle (range)':50,'Diamond top':40,'Diamond bottom':60,'Ascending triangle':64,'Descending triangle':36,'Symmetrical triangle':50,'Rising wedge':38,'Falling wedge':66,'Rising channel':58,'Falling channel':42};
 const clp=v=>Math.max(15,Math.min(85,Math.round(v)));
 function ctx(){const n=bars.length,c=bars.map(b=>b.c),a=PT.sma(c,200),at=PT.atrOf(bars)[n-1];return{n,px:c[n-1],at,tr:a[n-1]==null?0:(c[n-1]>a[n-1]?7:-7)}}
 function scenarios(x){
   if(!bars.length)return[];const {px,at,tr}=ctx(),H=x.h||15,sc=(x.scen||[]).filter(s=>s.tgt!=null),out=[];
   const mv=Math.max(at*Math.sqrt(H)*1.2,px*0.01);
-  if(['tri','wedge','chan'].includes(x.cat)&&sc.length===2){const pu=clp((BASE[x.name]??50)+tr),u=sc.find(s=>s.dir>0),d=sc.find(s=>s.dir<0);
+  if(['tri','wedge','chan','rect','diamond'].includes(x.cat)&&sc.length===2){const pu=clp((BASE[x.name]??50)+tr),u=sc.find(s=>s.dir>0),d=sc.find(s=>s.dir<0);
     out.push({lab:'Breaks up',dir:1,p:pu,trig:u.trig,tgt:u.tgt},{lab:'Breaks down',dir:-1,p:100-pu,trig:d.trig,tgt:d.tgt})}
-  else if(['tri','wedge','chan'].includes(x.cat)&&sc.length===1){const s=sc[0],p=clp(60+tr*s.dir);
+  else if(['tri','wedge','chan','rect','diamond','flag','pennant','cup'].includes(x.cat)&&sc.length===1&&sc[0].trig==null){const s=sc[0],p=clp(60+tr*s.dir);
     out.push({lab:'Reaches target',dir:s.dir,p,tgt:s.tgt},{lab:'Breakout fails',dir:-s.dir,p:100-p,tgt:x.inv??px-s.dir*mv})}
+  else if(['flag','pennant','cup'].includes(x.cat)&&sc.length){const s=sc[0],p=clp(({flag:67,pennant:60,cup:65})[x.cat]+tr*s.dir);out.push({lab:'Breaks out',dir:s.dir,p,trig:s.trig,tgt:s.tgt},{lab:'Pattern fails',dir:-s.dir,p:100-p,tgt:x.inv??px-s.dir*mv})}
   else if((x.cat==='dbl'||x.cat==='hs')&&sc.length){const s=sc[0];
     if(s.trig!=null){const p=clp(50+tr*s.dir+(x.cat==='hs'?3:0));out.push({lab:'Neckline breaks',dir:s.dir,p,trig:s.trig,tgt:s.tgt},{lab:'Pattern fails',dir:-s.dir,p:100-p,tgt:x.inv})}
     else{const p=clp(62+tr*s.dir);out.push({lab:'Reaches target',dir:s.dir,p,tgt:s.tgt},{lab:'Fails, back past neckline',dir:-s.dir,p:100-p,tgt:x.neck!=null?x.neck+(x.neck-px)*0.4:px-s.dir*mv})}}
@@ -438,7 +466,7 @@ if(!CF.top)fetch('api/alerts',{cache:'no-store'}).then(r=>r.ok?r.json():null).th
 setInterval(()=>{if(!document.hidden&&$('panel').offsetParent!==null)loadAlerts()},120000);
 
 // ---------- Analyse with Claude ----------
-const ALLP={sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:1,cross:1,div:1,eng:1,ham:1,star:1};
+const ALLP={sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:1,cross:1,div:1,eng:1,ham:1,star:1,flag:1,pennant:1,cup:1,rect:1,diamond:1};
 let snapTxt='',snapAt=0,snapBusy=null;
 async function buildSnap(){
   if(snapBusy)return snapBusy;
@@ -458,7 +486,7 @@ async function buildSnap(){
       const hi=Math.max(...b.slice(-50).map(y=>y.h)),lo=Math.min(...b.slice(-50).map(y=>y.l));
       out.push(`\n[${tf}] last candle ${fmtT(sec(x.t),isIntra(tf))}: O ${fmt(x.o)} H ${fmt(x.h)} L ${fmt(x.l)} C ${fmt(x.c)} (${ch>=0?'+':''}${ch.toFixed(2)}%)`);
       out.push(`  RSI14 ${r[n-1]!=null?r[n-1].toFixed(1):'–'} · MA50 ${a50[n-1]?fmt(a50[n-1]):'–'} · MA200 ${a200[n-1]?fmt(a200[n-1]):'–'} · 50-bar range ${fmt(lo)}–${fmt(hi)}`);
-      const det=PT.detect(b,ALLP,{hist:false}),act=det.list.filter(y=>y.act);
+      const det=PT.detect(b,ALLP,{hist:false,cfg:S.pcfg}),act=det.list.filter(y=>y.act);
       if(!act.length)out.push('  No active patterns.');
       for(const y of act){
         let line=`  • ${y.name}${y.dir>0?' (bullish)':y.dir<0?' (bearish)':''} – ${y.status}${y.note?'; '+y.note:''}`;
@@ -580,8 +608,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape'){setMode(null);$('dEd').hidde
 $('bReset').onclick=e=>{const b=e.currentTarget;
   if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to reset all settings';setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent='Reset all to defaults'}},4000);return}
   delete b.dataset.armed;b.textContent='Reset all to defaults';
-  Object.assign(S,{log:true,hist:0,rainMode:'auto',rbWin:{},sty:{},hideAuto:[],mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}});
-  saveS();$('bLog').setAttribute('aria-pressed',true);document.querySelectorAll('#tp input[data-k]').forEach(i=>i.checked=!!S.pat[i.dataset.k]);$('hist').checked=false;
+  Object.assign(S,{log:true,hist:0,rainMode:'auto',rbWin:{},sty:{},hideAuto:[],mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1,flag:1,pennant:1,cup:1,rect:1,diamond:1},pcfg:{}});
+  saveS();$('bLog').setAttribute('aria-pressed',true);renderPat();$('hist').checked=false;
   rebuild();view();setAutoY(true)};
 
 // ---------- start ----------
