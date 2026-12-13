@@ -48,6 +48,7 @@ const SPEC={
  halv:[{id:'halv',k:'mark',col:'#f5a623',nm:'Halving markers'}]};
 const S={rbWin:{},draw:[],hideAuto:[],rainMode:'auto',sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1,flag:1,pennant:1,cup:1,rect:1,diamond:1},pcfg:{}};
 try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{};if(s.rainMode)S.rainMode=s.rainMode;S.rbWin=s.rbWin||{};S.draw=Array.isArray(s.draw)?s.draw:[];S.hideAuto=Array.isArray(s.hideAuto)?s.hideAuto:[];S.pcfg=s.pcfg||{}}catch(e){}
+S.theme='dark';try{const t=JSON.parse(localStorage.getItem('btcapp.v1')||'{}').theme;if(t==='light'||t==='dark'||t==='auto')S.theme=t}catch(e){}
 const saveS=()=>{try{localStorage.setItem('btcapp.v1',JSON.stringify(S,(k,v)=>k[0]==='_'?undefined:v))}catch(e){console.warn('save failed',e)}};
 const sp=id=>{for(const g in SPEC)for(const x of SPEC[g])if(x.id===id)return{...x,...(S.sty[id]||{})};return null};
 const UN=()=>({'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf]);
@@ -102,7 +103,9 @@ function futT(k){const lt=bars[bars.length-1].t,tf=TF[S.tf];if(tf.ms)return lt+k
 const getBars=tf=>isIntra(tf)?(intra[tf]||[]):agg(daily,TF[tf].agg);
 
 // ---------- chart ----------
-const dark=matchMedia('(prefers-color-scheme: dark)');
+const sysDark=matchMedia('(prefers-color-scheme: dark)'),dark={get matches(){return S.theme==='auto'?sysDark.matches:S.theme==='dark'},addEventListener(e,f){sysDark.addEventListener(e,()=>{if(S.theme==='auto')f()});dark._f=f}};
+function applyTheme(){document.documentElement.style.colorScheme=S.theme==='auto'?'light dark':S.theme;const m=document.querySelector('meta[name=theme-color]');if(m)m.content=dark.matches?'#131722':'#ffffff';const b=document.getElementById('bTheme');if(b){b.textContent=S.theme==='dark'?'☾ Dark':S.theme==='light'?'☀ Light':'◐ Auto';b.title='Theme: '+S.theme+' (click to change)'}}
+applyTheme();
 const pal=()=>dark.matches?{bg:'#131722',ink:'#d1d4dc',grid:'#1e222d',line:'#2a2e39',mut:'#868b98'}:{bg:'#ffffff',ink:'#131722',grid:'#f0f3fa',line:'#e0e3eb',mut:'#6a6f7d'};
 const hx=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
 const blend=(c,bg,a)=>{const x=hx(c),y=hx(bg);return'rgb('+x.map((v,k)=>Math.round(y[k]+(v-y[k])*a)).join(',')+')'};
@@ -336,6 +339,7 @@ $('bLog').setAttribute('aria-pressed',S.log);
 $('bLog').onclick=()=>{S.log=!S.log;saveS();$('bLog').setAttribute('aria-pressed',S.log);cs.priceScale().applyOptions({mode:S.log?1:0})};
 $('bFit').onclick=()=>{chart.timeScale().fitContent();setAutoY(true)};
 $('bNow').onclick=()=>{view();setAutoY(true)};
+$('bTheme').onclick=()=>{S.theme=S.theme==='dark'?'light':S.theme==='light'?'auto':'dark';saveS();applyTheme();dark._f&&dark._f()};
 $('pbtn').onclick=()=>{const o=$('panel').classList.toggle('open');$('pbtn').setAttribute('aria-expanded',o)};
 $('pl').addEventListener('click',e=>{const li=e.target.closest('li[data-i]');if(!li)return;const i=+li.dataset.i,it=det.list[+li.dataset.k];if(it&&it.act){openScen(it,0,true)}else{chart.timeScale().setVisibleLogicalRange({from:i-70,to:i+25})}if(innerWidth<900){$('panel').classList.remove('open');$('pbtn').setAttribute('aria-expanded',false)}});
 dark.addEventListener('change',()=>{const r=chart.timeScale().getVisibleLogicalRange();build();setData();if(r)chart.timeScale().setVisibleLogicalRange(r)});
