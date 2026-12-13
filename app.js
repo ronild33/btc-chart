@@ -10,12 +10,25 @@ const bandOf=(t,p)=>Math.max(0,Math.min(8,Math.floor((Math.log10(p)-mid(t)-LO)/B
 const HOSTS=['https://data-api.binance.vision','https://api.binance.com','https://api1.binance.com'];
 const TF={'1h':{api:'1h',ms:36e5,init:160},'4h':{api:'4h',ms:144e5,init:160},'8h':{api:'8h',ms:288e5,init:150},'12h':{api:'12h',ms:432e5,init:150},
   '1D':{agg:'D',init:300},'1W':{agg:'W',init:220},'1M':{agg:'M',init:1e4},'3M':{agg:'Q',init:1e4}};
-const IND=[['vol','Volume'],['ma','MA 50 / 200'],['rsi','RSI 14']];
+const IND=[['vol','Volume'],['ma','Moving averages'],['rsi','RSI']];
 const MOD=[['rain','Rainbow bands'],['pl','Power-law corridor'],['w200','200-week MA'],['bear','Bear-market lines (200/300/400-week)'],['mayer','Mayer Multiple bands'],['grm','Golden Ratio Multiplier'],['pi','Pi Cycle Top'],['halv','Halvings']];
 const PAT=[['sr','Support / resistance'],['chan','Channels'],['tri','Triangles'],['wedge','Wedges'],['dbl','Double top / bottom'],['hs','Head & shoulders'],['fib','Fibonacci'],['cross','Golden / death cross'],['div','RSI divergence'],['eng','Engulfing'],['ham','Hammer / shooting star'],['star','Morning / evening star']];
-const S={tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}};
-try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{})}catch(e){}
+const SPEC={
+ ma:[{id:'ma1',k:'bar',p:50,col:'#2962ff',w:1},{id:'ma2',k:'bar',p:200,col:'#e8b730',w:2}],
+ rsi:[{id:'rsi',k:'rsi',p:14,col:'#9c6ade',w:1}],
+ pl:[{id:'plS',k:'pls',col:'#26a69a',w:2,dash:2,nm:'Power-law support'},{id:'plT',k:'plt',col:'#ef5350',w:2,dash:2,nm:'Power-law tops'}],
+ w200:[{id:'w200',k:'wk',p:200,col:'#c77dff',w:3}],
+ bear:[{id:'wk200',k:'wk',p:200,col:'#ef5350',w:2},{id:'wk300',k:'wk',p:300,col:'#b388ff',w:2},{id:'wk400',k:'wk',p:400,col:'#2ecc71',w:2}],
+ mayer:[{id:'may08',k:'d',p:200,m:0.8,col:'#26a69a',w:1,dash:1},{id:'may1',k:'d',p:200,m:1,col:'#8a8f99',w:1,dash:1},{id:'may24',k:'d',p:200,m:2.4,col:'#ef5350',w:1,dash:1}],
+ grm:[{id:'g16',k:'d',p:350,m:1.6,col:'#f5a623',w:1},{id:'g2',k:'d',p:350,m:2,col:'#ef6b2b',w:1},{id:'g3',k:'d',p:350,m:3,col:'#d93a2b',w:1}],
+ pi:[{id:'pi111',k:'d',p:111,m:1,col:'#ff9f43',w:2},{id:'pi350',k:'d',p:350,m:2,col:'#2ecc71',w:2}],
+ halv:[{id:'halv',k:'mark',col:'#f5a623',nm:'Halving markers'}]};
+const S={sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1}};
+try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{}}catch(e){}
 const saveS=()=>{try{localStorage.setItem('btcapp.v1',JSON.stringify(S))}catch(e){}};
+const sp=id=>{for(const g in SPEC)for(const x of SPEC[g])if(x.id===id)return{...x,...(S.sty[id]||{})};return null};
+const UN=()=>({'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf]);
+function lname(x){if(x.nm)return x.nm;if(x.k==='bar')return x.p+'-'+UN()+' MA';if(x.k==='rsi')return'RSI '+x.p;if(x.k==='wk')return x.p+'-week MA';if(x.k==='d')return x.p+'-day MA'+(x.m!==1?' ×'+x.m:'');return x.id}
 const fmt=PT.fmt,fmtV=v=>v>=1e9?(v/1e9).toFixed(2)+'B':v>=1e6?(v/1e6).toFixed(2)+'M':v>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const isIntra=tf=>!!TF[tf].api;
@@ -71,7 +84,7 @@ const pal=()=>dark.matches?{bg:'#131722',ink:'#d1d4dc',grid:'#1e222d',line:'#2a2
 const hx=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
 const blend=(c,bg,a)=>{const x=hx(c),y=hx(bg);return'rgb('+x.map((v,k)=>Math.round(y[k]+(v-y[k])*a)).join(',')+')'};
 const fmtT=(sec,withTime)=>{const d=new Date(sec*1000);return withTime?d.toLocaleString(undefined,{day:'numeric',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})};
-let LEG=[],mods=[],gs,scOvl=[],scPl=[],alPl=[],SEL=null,chart,cs,vs,m50,m200,rs,bands=[],ovl=[],rsiOvl=[],plines=[],mk,bars=[],idx=new Map(),det=null;
+let LS=[],LEG=[],gs,scOvl=[],scPl=[],alPl=[],SEL=null,chart,cs,vs,m50,m200,rs,bands=[],ovl=[],rsiOvl=[],plines=[],mk,bars=[],idx=new Map(),det=null;
 function build(){
   const p=pal();if(chart)chart.remove();
   chart=LW.createChart($('chart'),{autoSize:true,
@@ -93,20 +106,15 @@ function build(){
   }
   vs=S.ind.vol?chart.addSeries(LW.HistogramSeries,{priceScaleId:'vol',priceFormat:{type:'volume'},priceLineVisible:false,lastValueVisible:false}):null;
   if(vs)chart.priceScale('vol').applyOptions({scaleMargins:{top:.82,bottom:0}});
-  LEG=[];const U={'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf];
-  m200=S.ind.ma?chart.addSeries(LW.LineSeries,{color:'#e8b730',lineWidth:2,priceLineVisible:false,lastValueVisible:true,title:'200-'+U+' MA',crosshairMarkerVisible:false}):null;
-  m50=S.ind.ma?chart.addSeries(LW.LineSeries,{color:'#2962ff',lineWidth:1,priceLineVisible:false,lastValueVisible:true,title:'50-'+U+' MA',crosshairMarkerVisible:false}):null;
-  if(m50){LEG.push({s:m50,name:'',col:'#2962ff',ma:50},{s:m200,name:'',col:'#e8b730',ma:200})}
-  mods=[];const ml=(key,col,w,dash,title)=>{const x=chart.addSeries(LW.LineSeries,{color:col,lineWidth:w,lineStyle:dash||0,priceLineVisible:false,lastValueVisible:!!title,title:title||'',crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null});mods.push({key,s:x});if(title)LEG.push({s:x,name:title,col});return x};
-  if(S.mod.pl){ml('plS','#26a69a',2,2,'Power-law support');ml('plT','#ef5350',2,2,'Power-law tops')}
-  if(S.mod.w200&&!S.mod.bear)ml('w200','#c77dff',3,0,'200-week MA');
-  if(S.mod.bear){ml('wk200','#ef5350',2,0,'200-week MA');ml('wk300','#b388ff',2,0,'300-week MA');ml('wk400','#2ecc71',2,0,'400-week MA')}
-  if(S.mod.mayer){ml('may08','#26a69a',1,1,'Mayer 0.8× (200-day MA)');ml('may1','#8a8f99',1,1,'200-day MA');ml('may24','#ef5350',1,1,'Mayer 2.4× (200-day MA)')}
-  if(S.mod.grm){ml('g16','#f5a623',1,0,'350-day MA ×1.6');ml('g2','#ef6b2b',1,0,'350-day MA ×2');ml('g3','#d93a2b',1,0,'350-day MA ×3')}
-  if(S.mod.pi){ml('pi111','#ff9f43',2,0,'Pi Cycle: 111-day MA');ml('pi350','#2ecc71',2,0,'Pi Cycle: 350-day MA ×2')}
+  LEG=[];LS=[];
+  for(const g of ['pl','w200','bear','mayer','grm','pi','ma']){
+    if(!(g==='ma'?S.ind.ma:S.mod[g]))continue;if(g==='w200'&&S.mod.bear)continue;
+    for(const d of SPEC[g]){const x=sp(d.id);
+      const ser=chart.addSeries(LW.LineSeries,{color:x.col,lineWidth:x.w||1,lineStyle:x.dash||0,priceLineVisible:false,lastValueVisible:true,title:lname(x),crosshairMarkerVisible:false,...(g==='ma'?{}:{autoscaleInfoProvider:()=>null})});
+      LS.push({g,id:x.id,s:ser});LEG.push({s:ser,id:x.id})}}
   cs=chart.addSeries(LW.CandlestickSeries,{upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
   mk=LW.createSeriesMarkers(cs,[]);cs.priceScale().applyOptions({scaleMargins:{top:0.06,bottom:0.08}});gs=chart.addSeries(LW.CandlestickSeries,{priceLineVisible:false,lastValueVisible:false,upColor:'rgba(38,166,154,.32)',downColor:'rgba(239,83,80,.32)',borderVisible:false,wickUpColor:'rgba(38,166,154,.45)',wickDownColor:'rgba(239,83,80,.45)'});cs.priceScale().applyOptions({mode:S.log?1:0});
-  rs=null;if(S.ind.rsi){rs=chart.addSeries(LW.LineSeries,{color:'#9c6ade',lineWidth:1,priceLineVisible:false,lastValueVisible:true,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})},1);
+  rs=null;if(S.ind.rsi){rs=chart.addSeries(LW.LineSeries,{color:sp('rsi').col,lineWidth:sp('rsi').w||1,title:lname(sp('rsi')),lineWidth:1,priceLineVisible:false,lastValueVisible:true,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})},1);
     [70,30].forEach(v=>rs.createPriceLine({price:v,color:p.mut,lineWidth:1,lineStyle:2,axisLabelVisible:false}));
     rs.priceScale().applyOptions({mode:0,scaleMargins:{top:.08,bottom:.08}});const ps=chart.panes();if(ps[1])ps[1].setStretchFactor(.22),ps[0].setStretchFactor(.78)}
   ovl=[];rsiOvl=[];plines=[];scOvl=[];scPl=[];alPl=[];
@@ -114,56 +122,50 @@ function build(){
   chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
 }
 const sec=t=>Math.floor(t/1000);
-function maTitles(){const U={'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf];
-  for(const L of LEG)if(L.ma){L.name=L.ma+'-'+U+' MA';L.hide=L.ma===200&&S.tf==='1W'&&S.mod.bear;L.s.applyOptions({title:L.name,visible:!L.hide})}}
+function maTitles(){for(const L of LS){const x=sp(L.id);L.hide=x.k==='bar'&&S.tf==='1W'&&S.mod.bear&&SPEC.bear.some(b=>sp(b.id).p===x.p);L.s.applyOptions({title:lname(x),visible:!L.hide})}
+  for(const L of LEG)L.hide=(LS.find(z=>z.s===L.s)||{}).hide}
 function setData(){maTitles();
   bars=getBars(S.tf);idx=new Map(bars.map((b,i)=>[sec(b.t),i]));
   const cd=bars.map(b=>({time:sec(b.t),open:b.o,high:b.h,low:b.l,close:b.c}));if(bars.length)for(let k=1;k<=80;k++)cd.push({time:sec(futT(k))});cs.setData(cd);
   if(vs)vs.setData(bars.map(b=>({time:sec(b.t),value:b.v,color:b.c>=b.o?'rgba(38,166,154,.45)':'rgba(239,83,80,.45)'})));
   const c=bars.map(b=>b.c);
-  if(m50){const a=PT.sma(c,50),z=PT.sma(c,200);m50.setData(bars.map((b,i)=>a[i]==null?{time:sec(b.t)}:{time:sec(b.t),value:a[i]}));m200.setData(bars.map((b,i)=>z[i]==null?{time:sec(b.t)}:{time:sec(b.t),value:z[i]}))}
-  if(rs){const r=PT.rsiOf(c);rs.setData(bars.map((b,i)=>r[i]==null?{time:sec(b.t)}:{time:sec(b.t),value:r[i]}))}
+  for(const L of LS){const x=sp(L.id);if(x.k!=='bar')continue;const a=PT.sma(c,x.p);L.s.setData(bars.map((b,i)=>a[i]==null?{time:sec(b.t)}:{time:sec(b.t),value:a[i]}))}
+  if(rs){const r=PT.rsiOf(c,sp('rsi').p);rs.setData(bars.map((b,i)=>r[i]==null?{time:sec(b.t)}:{time:sec(b.t),value:r[i]}))}
   for(const {b,s} of bands){const e=b<0?0:b+1;const d=bars.map(x=>({time:sec(x.t),value:10**(mid(x.t)+LO+e*BW)}));if(bars.length)for(let k=1;k<=80;k++){const t=futT(k);d.push({time:sec(t),value:10**(mid(t)+LO+e*BW)})}s.setData(d)}
   modelData();
   patterns();header();
 }
 // ---------- valuation models (computed on daily closes, shown on any timeframe) ----------
 const PLS=[-15.913351386524893,5.438381225280273],PLT=[-9.53904521237013,3.8961659900733334];
-let DM=null;
-function dailyModels(){
-  if(DM&&DM.n===daily.length&&DM.last===daily[daily.length-1].c)return DM;
-  const c=daily.map(b=>b.c);DM={n:daily.length,last:c[c.length-1],t0:daily[0].t,s111:PT.sma(c,111),s200:PT.sma(c,200),s350:PT.sma(c,350),s1400:PT.sma(c,1400)};
-  // weekly-close (Sunday) moving averages, held through the following week
-  const wc=[],wi=[];daily.forEach((b,i)=>{if(new Date(b.t).getUTCDay()===0){wc.push(b.c);wi.push(i)}});
-  for(const n of [200,300,400]){const w=PT.sma(wc,n),o=new Array(daily.length).fill(null);let k=-1;
-    for(let i=0;i<daily.length;i++){while(k+1<wi.length&&wi[k+1]<=i)k++;
-      if(k>=0){const cur=i===wi[k]?w[k]:(k+1<wc.length+1?(()=>{const a=wc.slice(Math.max(0,k-n+2),k+1);return a.length===n-1?(a.reduce((x,y)=>x+y,0)+daily[i].c)/n:null})():null);o[i]=cur}}
-    DM['w'+n]=o}
-  return DM;
-}
-function modelAt(t){const m=dailyModels(),k=Math.max(0,Math.min(m.n-1,Math.floor((t-m.t0)/DAY)));return{s111:m.s111[k],s200:m.s200[k],s350:m.s350[k],s1400:m.s1400[k],w200:m.w200[k],w300:m.w300[k],w400:m.w400[k]}}
+let DM={key:''};
+function dm(){const key=daily.length+':'+daily[daily.length-1].c;if(DM.key!==key){DM={key,c:daily.map(b=>b.c),t0:daily[0].t,d:{},w:{},wc:null}}return DM}
+function smaD(p){const m=dm();return m.d[p]||(m.d[p]=PT.sma(m.c,p))}
+function wkD(n){const m=dm();if(m.w[n])return m.w[n];
+  if(!m.wc){m.wc=[];m.wi=[];daily.forEach((b,i)=>{if(new Date(b.t).getUTCDay()===0){m.wc.push(b.c);m.wi.push(i)}})}
+  const wc=m.wc,wi=m.wi,o=new Array(daily.length).fill(null);let k=-1,run=0;const pre=[0];for(const v of wc)pre.push(pre[pre.length-1]+v);
+  for(let i=0;i<daily.length;i++){while(k+1<wi.length&&wi[k+1]<=i)k++;if(k<0)continue;
+    if(i===wi[k]){if(k+1>=n)o[i]=(pre[k+1]-pre[k+1-n])/n}else{if(k+2>=n)o[i]=(pre[k+1]-pre[k+2-n]+daily[i].c)/n}}
+  return m.w[n]=o}
+const dk=t=>{const m=dm();return Math.max(0,Math.min(daily.length-1,Math.floor((t-m.t0)/DAY)))};
+function modelAt(t){const k=dk(t);return{s111:smaD(111)[k],s200:smaD(200)[k],s350:smaD(350)[k],s1400:smaD(1400)[k],w200:wkD(200)[k],w300:wkD(300)[k],w400:wkD(400)[k]}}
+function lineVal(x,t){const k=dk(t);if(x.k==='d'){const v=smaD(x.p)[k];return v==null?null:v*x.m}if(x.k==='wk')return wkD(x.p)[k];if(x.k==='pls')return plAt(t,PLS);if(x.k==='plt')return plAt(t,PLT);return null}
 const plAt=(t,p)=>10**(p[0]+p[1]*Math.log10(Math.max(30,(t-G)/DAY)));
 function modelData(){
-  if(!mods.length||!bars.length)return;
-  const span0=isIntra(S.tf)?0:(TF[S.tf].agg==='W'?6:TF[S.tf].agg==='M'?29:TF[S.tf].agg==='Q'?90:0)*DAY;
-  const fut=[];for(let k=1;k<=80;k++)fut.push(futT(k));
-  for(const {key,s} of mods){
-    const pts=[];
-    const add=(t,v)=>pts.push(v==null||!isFinite(v)?{time:sec(t)}:{time:sec(t),value:v});
-    for(const b of bars){const t=Math.min(b.t+span0,daily[daily.length-1].t),m=modelAt(t);
-      const v={plS:plAt(t,PLS),plT:plAt(t,PLT),w200:m.s1400,may08:m.s200&&m.s200*0.8,may1:m.s200,may24:m.s200&&m.s200*2.4,g16:m.s350&&m.s350*1.6,g2:m.s350&&m.s350*2,g3:m.s350&&m.s350*3,pi111:m.s111,pi350:m.s350&&m.s350*2,wk200:m.w200,wk300:m.w300,wk400:m.w400}[key];add(b.t,v)}
-    if(key==='plS'||key==='plT')for(const t of fut)add(t,plAt(t,key==='plS'?PLS:PLT));
-    s.setData(pts);
-  }
+  if(!bars.length)return;
+  const span0=isIntra(S.tf)?0:(TF[S.tf].agg==='W'?6:TF[S.tf].agg==='M'?29:TF[S.tf].agg==='Q'?90:0)*DAY,lt=daily[daily.length-1].t;
+  for(const L of LS){const x=sp(L.id);if(x.k==='bar')continue;const pts=[];
+    for(const b of bars){const v=lineVal(x,Math.min(b.t+span0,lt));pts.push(v==null||!isFinite(v)?{time:sec(b.t)}:{time:sec(b.t),value:v})}
+    if(x.k==='pls'||x.k==='plt')for(let k=1;k<=80;k++){const t=futT(k);pts.push({time:sec(t),value:lineVal(x,t)})}
+    L.s.setData(pts)}
 }
 function modelText(t,p){
-  const m=modelAt(t),o=[];
+  const o=[],k=dk(t),V=id=>lineVal(sp(id),t);
   if(S.mod.pl){const lo=plAt(t,PLS),hi=plAt(t,PLT);o.push('Power law '+Math.round(100*Math.log(p/lo)/Math.log(hi/lo))+'% of corridor')}
-  if(S.mod.w200&&m.s1400)o.push('200W MA '+fmt(m.s1400)+' ('+((p/m.s1400-1)*100).toFixed(0)+'%)');
-  if(S.mod.bear&&m.w300){const nx=[[m.w200,'200W'],[m.w300,'300W'],[m.w400,'400W']].filter(x=>x[0]).map(x=>x[1]+' '+fmt(x[0])+(p>=x[0]?' ✓':' ✗'));o.push(nx.join(' / '))}
-  if(S.mod.mayer&&m.s200)o.push('Mayer '+(p/m.s200).toFixed(2));
-  if(S.mod.grm&&m.s350)o.push('350D×'+(p/m.s350).toFixed(2));
-  if(S.mod.pi&&m.s111&&m.s350)o.push('Pi gap '+((m.s111/(2*m.s350)-1)*100).toFixed(0)+'%');
+  if(S.mod.bear){const nx=SPEC.bear.map(b=>sp(b.id)).map(x=>[lineVal(x,t),x.p+'W']).filter(x=>x[0]).map(x=>x[1]+(p>=x[0]?' ✓':' ✗'));if(nx.length)o.push('Price vs '+nx.join(' / '))}
+  else if(S.mod.w200&&V('w200'))o.push('vs '+sp('w200').p+'W MA '+((p/V('w200')-1)*100).toFixed(0)+'%');
+  if(S.mod.mayer&&V('may1'))o.push('Mayer '+(p/V('may1')).toFixed(2));
+  if(S.mod.grm){const b=smaD(sp('g16').p)[k];if(b)o.push(sp('g16').p+'D×'+(p/b).toFixed(2))}
+  if(S.mod.pi&&V('pi111')&&V('pi350'))o.push('Pi gap '+((V('pi111')/V('pi350')-1)*100).toFixed(0)+'%');
   return o.join(' · ');
 }
 function clearOvl(){for(const s of ovl)chart.removeSeries(s);for(const s of rsiOvl)chart.removeSeries(s);for(const l of plines)cs.removePriceLine(l);ovl=[];rsiOvl=[];plines=[]}
@@ -184,7 +186,7 @@ function patterns(){
 function markers(){
   if(!det)return;const r=chart.timeScale().getVisibleLogicalRange(),span=r?Math.max(1,r.to-r.from):999,ppb=$('chart').clientWidth/span,showC=ppb>=3.5,showT=ppb>=9;
   const m=det.markers.filter(x=>!x.cdl||showC||!S.hist).filter(x=>bars[x.i]).map(x=>({time:sec(bars[x.i].t),position:x.pos,shape:x.shape,color:x.col,text:(showT||!S.hist)?x.txt:''}));
-  if(S.mod.halv)for(const h of [Date.UTC(2012,10,28),Date.UTC(2016,6,9),Date.UTC(2020,4,11),Date.UTC(2024,3,20)]){const i=bars.findIndex(b=>b.t+(isIntra(S.tf)?TF[S.tf].ms:DAY)>h);if(i>0)m.push({time:sec(bars[i].t),position:'belowBar',shape:'square',color:'#f5a623',text:'Halving'})}
+  if(S.mod.halv)for(const h of [Date.UTC(2012,10,28),Date.UTC(2016,6,9),Date.UTC(2020,4,11),Date.UTC(2024,3,20)]){const i=bars.findIndex(b=>b.t+(isIntra(S.tf)?TF[S.tf].ms:DAY)>h);if(i>0)m.push({time:sec(bars[i].t),position:'belowBar',shape:'square',color:sp('halv').col,text:'Halving'})}
   m.sort((a,b)=>a.time-b.time);mk.setMarkers(m);
 }
 let rq=0,older=false;
@@ -205,7 +207,7 @@ function legend(param){
 }
 function legKey(param,i){
   if(!LEG.length)return'';const t=sec(bars[i].t);
-  const it=LEG.filter(L=>!L.hide).map(L=>{let v=param&&param.seriesData?param.seriesData.get(L.s):null;v=v&&v.value!=null?v.value:null;
+  const it=LEG.filter(L=>!L.hide).map(L=>{const X=sp(L.id);L.name=lname(X);L.col=X.col;let v=param&&param.seriesData?param.seriesData.get(L.s):null;v=v&&v.value!=null?v.value:null;
     if(v==null){const d=L.s.data();for(let k=d.length-1;k>=0;k--){if(d[k].time<=t&&d[k].value!=null){v=d[k].value;break}}}
     return v==null?'':`<span style="white-space:nowrap"><i style="display:inline-block;width:10px;height:3px;background:${L.col};vertical-align:middle;margin-right:4px"></i>${esc(L.name)} ${esc(fmt(v))}</span>`}).filter(Boolean);
   return it.length?'<br>'+it.join(' &nbsp; '):'';
@@ -233,12 +235,42 @@ function view(){const n=bars.length,k=Math.min(TF[S.tf].init,n),f=Math.min(60,Ma
 $('tfs').innerHTML=Object.keys(TF).map(k=>`<button data-tf="${k}" aria-pressed="${k===S.tf}">${k}</button>`).join('');
 const togs=(el,arr,obj,fn)=>{$(el).innerHTML=arr.map(([k,n])=>`<label><input type="checkbox" data-k="${k}" ${obj[k]?'checked':''}>${esc(n)}</label>`).join('');
   $(el).addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;obj[k]=e.target.checked?1:0;saveS();fn()})};
-togs('ti',IND,S.ind,()=>{const r=chart.timeScale().getVisibleLogicalRange();build();setData();if(r)chart.timeScale().setVisibleLogicalRange(r)});
+/* indicator & model rows rendered by panelLines() */
 togs('tp',PAT,S.pat,()=>patterns());
-const rebuild=()=>{const r=chart.timeScale().getVisibleLogicalRange();build();setData();if(r)chart.timeScale().setVisibleLogicalRange(r);$('bRain').setAttribute('aria-pressed',!!S.ind.rain)};
-$('tm').innerHTML=MOD.map(([k,n])=>`<label><input type="checkbox" data-k="${k}" ${(k==='rain'?S.ind.rain:S.mod[k])?'checked':''}>${esc(n)}</label>`).join('');
-$('tm').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;if(k==='rain')S.ind.rain=e.target.checked?1:0;else S.mod[k]=e.target.checked?1:0;saveS();rebuild()});
-$('bRain').setAttribute('aria-pressed',!!S.ind.rain);$('bRain').onclick=()=>{S.ind.rain=S.ind.rain?0:1;saveS();const cb=document.querySelector('#tm input[data-k=rain]');if(cb)cb.checked=!!S.ind.rain;rebuild()};
+const rebuild=()=>{const r=chart.timeScale().getVisibleLogicalRange();build();setData();if(r)chart.timeScale().setVisibleLogicalRange(r);$('bRain').setAttribute('aria-pressed',!!S.ind.rain);panelLines()};
+let openEd=null;
+function sw(x){const st=x.dash===2?'dashed':x.dash===1?'dotted':'solid';return x.k==='mark'?`<i class="sq" style="background:${x.col}"></i>`:`<i style="border-top:${Math.max(2,x.w||1)+1}px ${st} ${x.col}"></i>`}
+function rowHTML(k,name,on,g){
+  let sws='';
+  if(k==='rain')sws=`<i class="gr"></i>`;else if(k==='vol')sws=`<i class="vb"></i>`;else if(g)sws=SPEC[g].map(d=>sw(sp(d.id))).join('');
+  if(k==='ma')name='Moving averages ('+SPEC.ma.map(d=>sp(d.id).p).join(' / ')+')';
+  if(k==='rsi')name='RSI '+sp('rsi').p;
+  if(k==='bear')name='Bear-market lines ('+SPEC.bear.map(d=>sp(d.id).p).join(' / ')+'-week)';
+  if(k==='w200')name=sp('w200').p+'-week MA';
+  const ed=g?`<button class="ed" data-e="${k}" aria-expanded="${openEd===k}" aria-label="Edit ${esc(name)}">✎</button>`:'';
+  let body='';
+  if(g&&openEd===k){body=`<div class="edp">`+SPEC[g].map(d=>{const x=sp(d.id);return`<div class="el"><input type="color" data-id="${x.id}" data-f="col" value="${x.col}" aria-label="Colour of ${esc(lname(x))}"><span>${esc(lname(x))}</span>`+
+    (x.p!=null?`<label>Period<input type="number" min="2" max="2000" step="1" data-id="${x.id}" data-f="p" value="${x.p}"></label>`:'<span></span>')+
+    (x.k!=='mark'?`<select data-id="${x.id}" data-f="w" aria-label="Thickness">${[1,2,3,4].map(w=>`<option value="${w}" ${(x.w||1)==w?'selected':''}>${w}px</option>`).join('')}</select>`:'<span></span>')+`</div>`}).join('')+
+    `<button class="rst" data-r="${g}">Reset to default</button></div>`}
+  return`<div class="lr"><label><input type="checkbox" data-g="${k}" ${on?'checked':''}><span class="sws">${sws}</span><span>${esc(name)}</span></label>${ed}</div>${body}`;
+}
+function panelLines(){
+  $('ti').innerHTML=IND.map(([k,n])=>rowHTML(k,n,!!S.ind[k],k==='ma'?'ma':k==='rsi'?'rsi':null)).join('');
+  $('tm').innerHTML=MOD.map(([k,n])=>rowHTML(k,n,!!(k==='rain'?S.ind.rain:S.mod[k]),k==='rain'?null:k)).join('');
+}
+for(const id of ['ti','tm']){const el=$(id);
+  el.addEventListener('change',e=>{const t=e.target;
+    if(t.dataset.g){const k=t.dataset.g;if(id==='ti'||k==='rain')S.ind[k]=t.checked?1:0;else S.mod[k]=t.checked?1:0;saveS();rebuild();return}
+    if(t.dataset.id){const o=S.sty[t.dataset.id]||(S.sty[t.dataset.id]={});const f=t.dataset.f;
+      if(f==='col')o.col=t.value;else if(f==='w')o.w=+t.value;else if(f==='p'){const v=Math.round(+t.value);if(!(v>=2&&v<=2000))return;o.p=v}
+      saveS();rebuild()}});
+  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.e){openEd=openEd===b.dataset.e?null:b.dataset.e;panelLines()}
+    if(b.dataset.r){for(const d of SPEC[b.dataset.r])delete S.sty[d.id];saveS();rebuild()}});
+}
+panelLines();
+$('bRain').setAttribute('aria-pressed',!!S.ind.rain);$('bRain').onclick=()=>{S.ind.rain=S.ind.rain?0:1;saveS();rebuild()};
 $('hist').checked=!!S.hist;$('hist').onchange=e=>{S.hist=e.target.checked?1:0;saveS();patterns()};
 const msg=t=>{$('msg').textContent=t||'';$('msg').style.display=t?'block':'none'};
 async function setTf(tf){

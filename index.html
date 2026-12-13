@@ -90,6 +90,23 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #aS{font-size:12px;color:var(--mut);padding:0 14px;margin:6px 0}
 #aSet{padding:0 14px 8px;font-size:13px}#aSet summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:600}#aSet ol{padding-left:18px;margin:4px 0 8px}#aSet code{font-size:13px;user-select:all;word-break:break-all}#aSet .arow{padding:0}
 .note2{font-size:11px;color:var(--mut)}
+.ll{padding:0 6px}
+.lr{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.lr label{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 4px;font-size:13px;cursor:pointer;flex:1}
+.lr input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--acc)}
+.sws{display:inline-flex;gap:3px;align-items:center;flex:none;min-width:30px}
+.sws i{display:inline-block;width:16px;height:0}
+.sws i.sq{width:9px;height:9px;border-radius:2px}
+.sws i.gr{width:30px;height:8px;border-radius:2px;background:linear-gradient(90deg,#2b59c3,#1fa3c9,#2fb36b,#9ccc3d,#f2d43a,#f5a623,#ef6b2b,#d93a2b,#a3162d)}
+.sws i.vb{width:16px;height:9px;background:linear-gradient(90deg,#26a69a 0 30%,transparent 30% 40%,#ef5350 40% 70%,transparent 70% 80%,#26a69a 80%)}
+.ed{min-width:36px;min-height:36px;border-radius:6px;color:var(--mut);flex:none}.ed[aria-expanded=true]{color:var(--acc);background:var(--bg2)}
+.edp{margin:0 4px 8px 30px;padding:8px;border:1px solid var(--line);border-radius:8px;display:grid;gap:6px}
+.el{display:grid;grid-template-columns:30px 1fr auto auto;gap:6px;align-items:center;font-size:12px}
+.el input[type=color]{width:30px;height:26px;padding:0;border:1px solid var(--line);border-radius:4px;background:none}
+.el label{display:flex;align-items:center;gap:4px;color:var(--mut)}
+.el input[type=number]{width:62px;min-height:30px;font-size:14px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.el select{min-height:30px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:4px}
+.rst{justify-self:start;font-size:12px;color:var(--acc);min-height:30px}
 .foot{font-size:11px;color:var(--mut);padding:0 14px 16px}
 </style>
 <main id="main">
@@ -117,10 +134,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 </div>
 
 <h2>Long-term models</h2>
-<div class="tg" id="tm"></div>
-<p class="note2" style="padding:0 14px;margin:4px 0 0">Valuation models built from daily closes, shown on every timeframe. Their readings show in the top-left legend.</p>
+<div class="ll" id="tm"></div>
+<p class="note2" style="padding:0 14px;margin:4px 0 0">Built from daily closes, shown on every timeframe. Tap ✎ to change colour, period or thickness – your settings are kept.</p>
 <h2>Indicators</h2>
-<div class="tg" id="ti"></div>
+<div class="ll" id="ti"></div>
 <h2>Patterns</h2>
 <div class="tg" id="tp"></div>
 <div class="tg"><label style="grid-column:1/-1"><input type="checkbox" id="hist">Also show past patterns (faded)</label></div>
