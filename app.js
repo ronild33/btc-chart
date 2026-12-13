@@ -140,7 +140,7 @@ function build(){
   rs=null;if(S.ind.rsi){rs=chart.addSeries(LW.LineSeries,{color:sp('rsi').col,lineWidth:sp('rsi').w||1,title:lname(sp('rsi')),lineWidth:1,priceLineVisible:false,lastValueVisible:true,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}})},1);
     [70,30].forEach(v=>rs.createPriceLine({price:v,color:p.mut,lineWidth:1,lineStyle:2,axisLabelVisible:false}));
     rs.priceScale().applyOptions({mode:0,scaleMargins:{top:.08,bottom:.08}});const ps=chart.panes();if(ps[1])ps[1].setStretchFactor(.22),ps[0].setStretchFactor(.78)}
-  ovl=[];rsiOvl=[];plines=[];scOvl=[];scPl=[];alPl=[];drPL=[];drSer=[];
+  ovl=[];rsiOvl=[];plines=[];scOvl=[];scPl=[];alPl=[];
   chart.subscribeCrosshairMove(legend);chart.subscribeClick(onChartClick);
   chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
 }
@@ -363,7 +363,7 @@ function setAutoY(on){cs.priceScale().applyOptions({autoScale:on});$('bAuto').se
 let pd=null;
 $('chart').addEventListener('pointerdown',e=>{pd={x:e.clientX,y:e.clientY}},true);
 addEventListener('pointerup',()=>{pd=null},true);addEventListener('pointercancel',()=>{pd=null},true);
-$('chart').addEventListener('pointermove',e=>{if(!pd||dDrag)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;
+$('chart').addEventListener('pointermove',e=>{if(!pd||own||dMode)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;
   if(Math.abs(dy)>6&&Math.abs(dy)>Math.abs(dx)*0.5&&cs.priceScale().options().autoScale)setAutoY(false)},true);
 $('bAuto').onclick=()=>setAutoY(!cs.priceScale().options().autoScale);
 
@@ -524,85 +524,133 @@ let dp=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;c
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 
 
-// ---------- drawings: your own support/resistance and trend lines ----------
-let dMode=null,dFirst=null,dSel=null,dDrag=null;
-const DCOL='#f0b90b';
+// ---------- drawings (TradingView-style): own layer, live preview, handles, drag to edit ----------
+const DCOL='#f0b90b';let dMode=null,dSel=null,dTmp=null,dG=null,dDirty=true;
 const did=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const saveD=()=>saveS();
-function snapT(t){if(!bars.length)return t;let lo=0,hi=bars.length-1;while(hi-lo>1){const m=(lo+hi)>>1;bars[m].t<t?lo=m:hi=m}return Math.abs(bars[lo].t-t)<=Math.abs(bars[hi].t-t)?bars[lo].t:bars[hi].t}
-function drawAll(){
-  if(!cs)return;for(const p of drPL)cs.removePriceLine(p);for(const x of drSer)chart.removeSeries(x);drPL=[];drSer=[];
-  const px=bars.length?bars[bars.length-1].c:0;
-  for(const d of S.draw){const sel=dSel&&dSel.id===d.id;
-    if(d.type==='h'){const lab=d.label||(d.price<px?'My support':'My resistance');d._pl=cs.createPriceLine({price:d.price,color:d.col||DCOL,lineWidth:sel?3:2,lineStyle:0,axisLabelVisible:true,title:lab});drPL.push(d._pl)}
-    if(d.type==='t'&&bars.length){const a=d.p1,b=d.p2;if(a.t===b.t)continue;const sl=(Math.log10(b.price)-Math.log10(a.price))/(b.t-a.t),at=t=>10**(Math.log10(a.price)+sl*(t-a.t));
-      const pts=new Map();const t1=snapT(Math.min(a.t,b.t)),t2=snapT(Math.max(a.t,b.t));pts.set(t1,at(t1));pts.set(t2,at(t2));
-      if(d.ext){for(const k of [Math.round(bars.length*0.0)]){}const te=futT(20);pts.set(te,at(te))}
-      const data=[...pts.entries()].sort((x,y)=>x[0]-y[0]).map(([t,v])=>({time:sec(t),value:v}));
-      if(data.length<2||data[0].time===data[1].time)continue;
-      const ser=chart.addSeries(LW.LineSeries,{color:d.col||DCOL,lineWidth:sel?3:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null,title:d.label||''});ser.setData(data);d._ser=ser;drSer.push(ser)}}
+function drawAll(){dDirty=true}
+const dc=document.createElement('canvas');dc.id='dcv';$('chart').appendChild(dc);
+// time <-> logical index (fractional, works between and beyond candles), so drawings keep their place on every timeframe
+function t2l(t){const n=bars.length;if(!n)return null;const bm=barMs(S.tf);if(t<=bars[0].t)return(t-bars[0].t)/bm;if(t>=bars[n-1].t)return n-1+(t-bars[n-1].t)/bm;
+  let lo=0,hi=n-1;while(hi-lo>1){const m=(lo+hi)>>1;bars[m].t<=t?lo=m:hi=m}return lo+(t-bars[lo].t)/((bars[hi].t-bars[lo].t)||1)}
+function l2t(l){const n=bars.length,bm=barMs(S.tf);if(l<=0)return bars[0].t+l*bm;if(l>=n-1)return bars[n-1].t+(l-(n-1))*bm;const i=Math.floor(l);return bars[i].t+(l-i)*(bars[i+1].t-bars[i].t)}
+const tx=t=>{const l=t2l(t);return l==null?null:chart.timeScale().logicalToCoordinate(l)};
+const xt=x=>{const l=chart.timeScale().coordinateToLogical(x);return l==null?null:l2t(l)};
+const py=p=>cs.priceToCoordinate(p),yp=y=>cs.coordinateToPrice(y);
+function geo(){const w=$('chart').clientWidth,h=$('chart').clientHeight;let ps=56,ph=h-30;try{ps=chart.priceScale('right').width()}catch(e){}try{ph=chart.panes()[0].getHeight()}catch(e){}return{w,h,pw:w-ps,ph}}
+function seg(d){if(d.type!=='t')return null;const x1=tx(d.p1.t),y1=py(d.p1.price),x2=tx(d.p2.t),y2=py(d.p2.price);if([x1,y1,x2,y2].some(v=>v==null))return null;
+  let a={x:x1,y:y1},b={x:x2,y:y2};const G=geo(),dx=x2-x1,dy=y2-y1;
+  if(d.extR&&Math.abs(dx)>0.01){const k=((dx>0?G.pw:0)-x2)/dx;b={x:x2+dx*k,y:y2+dy*k}}
+  if(d.extL&&Math.abs(dx)>0.01){const k=((dx>0?0:G.pw)-x1)/dx;a={x:x1+dx*k,y:y1+dy*k}}
+  return{a,b,p1:{x:x1,y:y1},p2:{x:x2,y:y2}}}
+function dash(g,st){g.setLineDash(st==='dashed'?[8,5]:st==='dotted'?[2,4]:[])}
+function paint(){
+  const G=geo(),dpr=devicePixelRatio||1;if(dc.width!==Math.round(G.w*dpr)||dc.height!==Math.round(G.h*dpr)){dc.width=Math.round(G.w*dpr);dc.height=Math.round(G.h*dpr);dc.style.width=G.w+'px';dc.style.height=G.h+'px'}
+  const g=dc.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,G.w,G.h);if(!cs||!bars.length)return;
+  const px=bars[bars.length-1].c,list=dTmp?[...S.draw,dTmp]:S.draw;
+  for(const d of list){const sel=dSel===d||d===dTmp,col=d.col||DCOL,w=(d.w||2)+(sel?1:0);
+    g.save();g.beginPath();g.rect(0,0,G.pw,G.ph);g.clip();g.strokeStyle=col;g.lineWidth=w;dash(g,d.st);
+    if(d.type==='h'){const y=py(d.price);if(y==null){g.restore();continue}g.beginPath();g.moveTo(0,Math.round(y)+.5);g.lineTo(G.pw,Math.round(y)+.5);g.stroke();
+      const lab=d.label||(d.price<px?'My support':'My resistance');g.setLineDash([]);g.font='600 11px system-ui,sans-serif';g.fillStyle=col;g.textBaseline='bottom';g.fillText(lab,8,y-3);
+      if(sel){g.fillStyle='#fff';g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.arc(G.pw/2,y,6,0,7);g.fill();g.stroke()}
+      g.restore();
+      // price tag on the axis
+      g.save();g.font='600 11px system-ui,sans-serif';const tt=fmt(d.price).replace('$','');g.fillStyle=col;g.fillRect(G.pw+1,y-9,G.w-G.pw-1,18);g.fillStyle='#111';g.textBaseline='middle';g.fillText(tt,G.pw+5,y);g.restore();continue}
+    const S2=seg(d);if(!S2){g.restore();continue}
+    g.beginPath();g.moveTo(S2.a.x,S2.a.y);g.lineTo(S2.b.x,S2.b.y);g.stroke();g.setLineDash([]);
+    if(d.label){g.font='600 11px system-ui,sans-serif';g.fillStyle=col;g.fillText(d.label,S2.p2.x+6,S2.p2.y-6)}
+    if(sel&&d!==dTmp){for(const p of [S2.p1,S2.p2,{x:(S2.p1.x+S2.p2.x)/2,y:(S2.p1.y+S2.p2.y)/2}]){g.fillStyle='#fff';g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.arc(p.x,p.y,6,0,7);g.fill();g.stroke()}}
+    g.restore()}
+  if(dMode&&dG&&dG.hover&&!dTmp){const y=dG.hover.y;g.save();g.strokeStyle=DCOL;g.globalAlpha=.6;g.setLineDash([4,4]);g.beginPath();if(dMode==='h'){g.moveTo(0,y);g.lineTo(G.pw,y)}g.stroke();g.restore()}
 }
-function hit(x,y){
-  let best=null,bd=10;
-  for(const d of S.draw){
-    if(d.type==='h'){const yy=cs.priceToCoordinate(d.price);if(yy!=null&&Math.abs(yy-y)<bd){bd=Math.abs(yy-y);best={d}}}
-    if(d.type==='t'){const ts=chart.timeScale(),x1=ts.timeToCoordinate(sec(snapT(d.p1.t))),x2=ts.timeToCoordinate(sec(snapT(d.p2.t))),y1=cs.priceToCoordinate(d.p1.price),y2=cs.priceToCoordinate(d.p2.price);
-      if([x1,x2,y1,y2].some(v=>v==null))continue;let X2=x2,Y2=y2;if(d.ext){const w=$('chart').clientWidth;X2=x1+(x2-x1)*((w-x1)/((x2-x1)||1));Y2=y1+(y2-y1)*((w-x1)/((x2-x1)||1))}
-      const dx=X2-x1,dy=Y2-y1,L=dx*dx+dy*dy||1,u=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/L)),dist=Math.hypot(x-(x1+u*dx),y-(y1+u*dy));if(dist<bd){bd=dist;best={d}}}}
-  if(best)return best;
-  if(det)for(const v of det.levels){if(!v.auto)continue;const yy=cs.priceToCoordinate(v.price);if(yy!=null&&Math.abs(yy-y)<8)return{auto:v}}
-  return null;
-}
-function onChartClick(param,own){
-  if(!param||!param.point)return;if(dMode&&!own)return;const {x,y}=param.point,price=cs.coordinateToPrice(y);if(price==null)return;
-  const t=param.time!=null?param.time*1000:(chart.timeScale().coordinateToTime(x)??null)*1000;
-  if(dMode==='h'){S.draw.push({id:did(),type:'h',price:+price.toPrecision(6),col:DCOL});saveD();setMode(null);dSel=S.draw[S.draw.length-1];drawAll();openDEd();return}
-  if(dMode==='t'){if(!t)return;if(!dFirst){dFirst={t:snapT(t),price};$('dHint').textContent='Tap the second point';return}
-    S.draw.push({id:did(),type:'t',p1:dFirst,p2:{t:snapT(t),price},col:DCOL,ext:true});saveD();dFirst=null;setMode(null);dSel=S.draw[S.draw.length-1];drawAll();openDEd();return}
-  const h=hit(x,y);
-  if(h&&h.d){dSel=h.d;drawAll();openDEd()}else if(h&&h.auto){dSel=null;drawAll();openAutoEd(h.auto)}else if(dSel||!$('dEd').hidden){dSel=null;drawAll();$('dEd').hidden=true}
-}
-function setMode(m){dMode=m;dFirst=null;document.querySelectorAll('#dMenu button[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
-  $('dHint').textContent=m==='h'?'Tap the chart where the line should go':m==='t'?'Tap the first point':'';$('dHint').hidden=!m;$('bDraw').setAttribute('aria-pressed',!!m||!$('dMenu').hidden)}
+// repaint whenever the view changes (pan, zoom, price-scale drag, resize, data)
+let sig='';(function loop(){try{if(chart&&cs&&bars.length){const r=chart.timeScale().getVisibleLogicalRange(),p=bars[bars.length-1].c,ns=(r?r.from.toFixed(3)+','+r.to.toFixed(3):'')+','+py(p)+','+py(p*1.1)+','+$('chart').clientWidth+','+$('chart').clientHeight+','+S.tf;
+  if(ns!==sig||dDirty){sig=ns;dDirty=false;paint()}}}catch(e){}requestAnimationFrame(loop)})();
+// hit testing
+function near(px1,py1,a,b){const dx=b.x-a.x,dy=b.y-a.y,L=dx*dx+dy*dy||1,u=Math.max(0,Math.min(1,((px1-a.x)*dx+(py1-a.y)*dy)/L));return Math.hypot(px1-(a.x+u*dx),py1-(a.y+u*dy))}
+function hitD(x,y,touch){const R=touch?16:9;
+  if(dSel&&dSel.type==='t'){const S2=seg(dSel);if(S2){if(Math.hypot(x-S2.p1.x,y-S2.p1.y)<R+3)return{d:dSel,part:'p1'};if(Math.hypot(x-S2.p2.x,y-S2.p2.y)<R+3)return{d:dSel,part:'p2'}}}
+  for(let k=S.draw.length-1;k>=0;k--){const d=S.draw[k];
+    if(d.type==='h'){const yy=py(d.price);if(yy!=null&&Math.abs(yy-y)<R&&x<geo().pw)return{d,part:'body'}}
+    else{const S2=seg(d);if(S2&&near(x,y,S2.a,S2.b)<R)return{d,part:'body'}}}
+  return null}
+const rel=e=>{const r=$('chart').getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+function lockChart(on){chart.applyOptions(on?{handleScroll:false,handleScale:false}:{handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},handleScale:true})}
+let own=false;
+const stopIfOwn=e=>{if(own){e.stopPropagation();e.preventDefault()}};
+['mousedown','touchstart'].forEach(ev=>$('chart').addEventListener(ev,stopIfOwn,{capture:true,passive:false}));
+$('chart').addEventListener('pointerdown',e=>{
+  const p=rel(e),touch=e.pointerType!=='mouse',G=geo();if(p.x>G.pw||p.y>G.ph){return}
+  if(dMode){own=true;e.stopPropagation();e.preventDefault();lockChart(true);$('chart').setPointerCapture?.(e.pointerId);
+    const t=xt(p.x),pr=yp(p.y);if(t==null||pr==null)return;
+    if(dMode==='h'){dG={kind:'newh',start:p};dTmp={id:did(),type:'h',price:+pr.toPrecision(6),col:DCOL,w:2,st:'solid'};dirtyNow();return}
+    if(dMode==='t'){if(dTmp&&dTmp.type==='t'&&dTmp._wait){dTmp.p2={t,price:pr};finishT();return}
+      dTmp={id:did(),type:'t',p1:{t,price:pr},p2:{t,price:pr},col:DCOL,w:2,st:'solid',extR:false,extL:false};dG={kind:'newt',start:p};dirtyNow();return}}
+  const h=hitD(p.x,p.y,touch);
+  if(h){own=true;e.stopPropagation();e.preventDefault();lockChart(true);$('chart').setPointerCapture?.(e.pointerId);
+    if(dSel!==h.d){dSel=h.d;openDEd()}const d=h.d;dG={kind:h.part,start:p,orig:JSON.parse(JSON.stringify({price:d.price,p1:d.p1,p2:d.p2})),moved:false};dirtyNow();return}
+  if(dSel){dSel=null;$('dEd').hidden=true;dirtyNow()}
+},true);
+function dirtyNow(){dDirty=true}
+$('chart').addEventListener('pointermove',e=>{const p=rel(e);
+  if(dMode&&!dG){dG=null}if(dMode){dG=dG||{};dG.hover=p}
+  if(!own){if(e.pointerType==='mouse'&&!e.buttons){const h=hitD(p.x,p.y,false);$('chart').style.cursor=dMode?'crosshair':h?(h.part==='body'?'move':'grab'):''}if(dMode)dirtyNow();return}
+  e.stopPropagation();e.preventDefault();if(!dG)return;
+  const t=xt(p.x),pr=yp(p.y);if(t==null||pr==null||pr<=0)return;
+  if(dG.kind==='newh'){dTmp.price=+pr.toPrecision(6)}
+  else if(dG.kind==='newt'){dTmp.p2={t,price:pr};if(Math.hypot(p.x-dG.start.x,p.y-dG.start.y)>10)dG.dragged=true}
+  else{const d=dSel,o=dG.orig;dG.moved=true;
+    if(d.type==='h')d.price=+pr.toPrecision(6);
+    else if(dG.kind==='p1')d.p1={t,price:pr};else if(dG.kind==='p2')d.p2={t,price:pr};
+    else{const dx=p.x-dG.start.x,dy=p.y-dG.start.y,mv=q=>{const x=tx(q.t)+dx,y=py(q.price)+dy;return{t:xt(x),price:yp(y)}};const a=mv(o.p1),b=mv(o.p2);if(a.t!=null&&b.t!=null&&a.price>0&&b.price>0){d.p1=a;d.p2=b}}
+    if($('deP')&&d.type==='h')$('deP').value=d.price}
+  dirtyNow()},true);
+function finishT(){const d=dTmp;delete d._wait;dTmp=null;dG=null;if(Math.abs(tx(d.p1.t)-tx(d.p2.t))<3&&Math.abs(py(d.p1.price)-py(d.p2.price))<3){dirtyNow();return}
+  S.draw.push(d);saveD();dSel=d;setMode(null);openDEd();dirtyNow()}
+function endG(e){if(!own)return;own=false;lockChart(false);
+  if(dG&&dG.kind==='newh'){S.draw.push(dTmp);dSel=dTmp;dTmp=null;dG=null;saveD();setMode(null);openDEd()}
+  else if(dG&&dG.kind==='newt'){if(dG.dragged)finishT();else{dTmp._wait=true;dG={hover:dG.hover};$('dHint').textContent='Now tap the second point'}}
+  else if(dG){if(dG.moved){saveD();openDEd()}dG=null}
+  dirtyNow()}
+addEventListener('pointerup',endG,true);addEventListener('pointercancel',endG,true);
+function onChartClick(param){if(dMode||own||!param||!param.point||!det)return;const {x,y}=param.point;if(hitD(x,y,false))return;
+  for(const v of det.levels){if(!v.auto)continue;const yy=py(v.price);if(yy!=null&&Math.abs(yy-y)<8){dSel=null;dirtyNow();openAutoEd(v);return}}}
+function setMode(m){dMode=m;dTmp=null;dG=null;document.querySelectorAll('#dMenu button[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
+  $('dHint').textContent=m==='h'?'Click or tap where the line goes':m==='t'?'Drag from the first point to the second (or tap both points)':'';$('dHint').hidden=!m;dirtyNow()}
 function openDEd(){const d=dSel;if(!d)return;const e=$('dEd');e.hidden=false;
+  const sel=(id,opts,v)=>`<select id="${id}">${opts.map(([k,n])=>`<option value="${k}" ${String(v)===String(k)?'selected':''}>${n}</option>`).join('')}</select>`;
   e.innerHTML=`<b>${d.type==='h'?'Horizontal line':'Trend line'}</b>
-   <label>Name<input id="deL" value="${esc(d.label||'')}" placeholder="${d.type==='h'?'auto: support / resistance':'optional'}"></label>
-   ${d.type==='h'?`<label>Price<input id="deP" type="number" step="any" value="${d.price}"></label>`:`<label class="ck"><input id="deX" type="checkbox" ${d.ext?'checked':''}> Extend right</label>`}
-   <input id="deC" type="color" value="${d.col||DCOL}" aria-label="Colour">
-   <button id="deD" class="dz">Delete</button><button id="deK">Done</button>
-   ${d.type==='h'?'<small>Drag the line on the chart to move it.</small>':''}`;
-  $('deL').onchange=()=>{d.label=$('deL').value.trim();saveD();drawAll()};
-  if($('deP'))$('deP').onchange=()=>{const v=+$('deP').value;if(v>0){d.price=v;saveD();drawAll()}};
-  if($('deX'))$('deX').onchange=()=>{d.ext=$('deX').checked;saveD();drawAll()};
-  $('deC').onchange=()=>{d.col=$('deC').value;saveD();drawAll()};
-  $('deD').onclick=()=>{S.draw=S.draw.filter(z=>z!==d);dSel=null;saveD();drawAll();e.hidden=true};
-  $('deK').onclick=()=>{dSel=null;drawAll();e.hidden=true};
+   <label>Name<input id="deL" value="${esc(d.label||'')}" placeholder="${d.type==='h'?'auto: My support / resistance':'optional'}"></label>
+   ${d.type==='h'?`<label>Price<input id="deP" type="number" step="any" value="${d.price}"></label>`:`<div class="row2"><label class="ck"><input id="deXL" type="checkbox" ${d.extL?'checked':''}> Extend left</label><label class="ck"><input id="deXR" type="checkbox" ${d.extR?'checked':''}> Extend right</label></div>`}
+   <div class="row3"><input id="deC" type="color" value="${d.col||DCOL}" aria-label="Colour">${sel('deW',[[1,'1 px'],[2,'2 px'],[3,'3 px'],[4,'4 px']],d.w||2)}${sel('deS',[['solid','Solid'],['dashed','Dashed'],['dotted','Dotted']],d.st||'solid')}</div>
+   <div class="row2"><button id="deDup">Duplicate</button><button id="deD" class="dz">Delete</button></div><button id="deK">Done</button>
+   <small>${d.type==='h'?'Drag the line to move it.':'Drag an end point to make it longer, shorter or change the angle. Drag the middle to move it.'}</small>`;
+  const up=()=>{saveD();dirtyNow()};
+  $('deL').oninput=()=>{d.label=$('deL').value.trim();up()};
+  if($('deP'))$('deP').onchange=()=>{const v=+$('deP').value;if(v>0){d.price=v;up()}};
+  if($('deXL'))$('deXL').onchange=()=>{d.extL=$('deXL').checked;up()};
+  if($('deXR'))$('deXR').onchange=()=>{d.extR=$('deXR').checked;up()};
+  $('deC').oninput=()=>{d.col=$('deC').value;up()};$('deW').onchange=()=>{d.w=+$('deW').value;up()};$('deS').onchange=()=>{d.st=$('deS').value;up()};
+  $('deDup').onclick=()=>{const c=JSON.parse(JSON.stringify(d));c.id=did();const off=d.type==='h'?1.01:1.02;if(c.type==='h')c.price=+(c.price*off).toPrecision(6);else{c.p1.price*=off;c.p2.price*=off}S.draw.push(c);dSel=c;up();openDEd()};
+  $('deD').onclick=()=>{S.draw=S.draw.filter(z=>z!==d);dSel=null;up();e.hidden=true};
+  $('deK').onclick=()=>{dSel=null;dirtyNow();e.hidden=true};
 }
 function openAutoEd(v){const e=$('dEd');e.hidden=false;
   e.innerHTML=`<b>Detected level ${esc(fmt(v.price))}</b><small>${esc(v.title)} – found automatically from past turning points.</small>
    <button id="aeK">Make it my line (editable)</button><button id="aeH" class="dz">Hide this level</button><button id="aeC">Close</button>`;
-  $('aeK').onclick=()=>{S.hideAuto.push(v.price);S.draw.push({id:did(),type:'h',price:+v.price.toPrecision(6),col:v.col,label:''});dSel=S.draw[S.draw.length-1];saveD();patterns();drawAll();openDEd()};
+  $('aeK').onclick=()=>{S.hideAuto.push(v.price);const d={id:did(),type:'h',price:+v.price.toPrecision(6),col:v.col,w:2,st:'solid',label:''};S.draw.push(d);dSel=d;saveD();patterns();dirtyNow();openDEd()};
   $('aeH').onclick=()=>{S.hideAuto.push(v.price);saveD();patterns();e.hidden=true};
   $('aeC').onclick=()=>{e.hidden=true};
 }
-// taps while drawing (handled here so quick taps are never merged into a double-click)
-let dTap=null;
-$('chart').addEventListener('pointerdown',e=>{if(dMode)dTap={x:e.clientX,y:e.clientY}},true);
-$('chart').addEventListener('pointerup',e=>{if(!dMode||!dTap)return;const mv=Math.hypot(e.clientX-dTap.x,e.clientY-dTap.y);dTap=null;if(mv>8)return;
-  const r=$('chart').getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,tm=chart.timeScale().coordinateToTime(x);
-  onChartClick({point:{x,y},time:tm},true)},true);
-// drag horizontal lines
-$('chart').addEventListener('pointerdown',e=>{if(dMode)return;const r=$('chart').getBoundingClientRect(),y=e.clientY-r.top;
-  const d=S.draw.find(z=>z.type==='h'&&Math.abs((cs.priceToCoordinate(z.price)??-99)-y)<10);if(!d)return;
-  dDrag={d,y0:y};dSel=d;chart.applyOptions({handleScroll:false,handleScale:false});e.stopPropagation()},true);
-addEventListener('pointermove',e=>{if(!dDrag)return;const r=$('chart').getBoundingClientRect(),p=cs.coordinateToPrice(e.clientY-r.top);if(p==null||p<=0)return;dDrag.d.price=+p.toPrecision(6);dDrag.moved=true;
-  if(dDrag.d._pl)dDrag.d._pl.applyOptions({price:dDrag.d.price});if($('deP'))$('deP').value=dDrag.d.price},true);
-addEventListener('pointerup',()=>{if(!dDrag)return;const m=dDrag.moved;dDrag=null;chart.applyOptions({handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:true},handleScale:true});if(m){saveD();drawAll();openDEd()}},true);
 $('bDraw').onclick=()=>{const m=$('dMenu');m.hidden=!m.hidden;if(m.hidden)setMode(null);$('bDraw').setAttribute('aria-pressed',!m.hidden)};
 $('dMenu').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.m)setMode(dMode===b.dataset.m?null:b.dataset.m);
-  if(b.id==='dClr'){if(b.dataset.armed){S.draw=[];S.hideAuto=[];dSel=null;saveD();patterns();drawAll();$('dEd').hidden=true;b.textContent='Delete all drawings';delete b.dataset.armed}else{b.dataset.armed=1;b.textContent='Tap again to delete all';setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent='Delete all drawings'}},3000)}}});
-addEventListener('keydown',e=>{if(e.key==='Escape'){setMode(null);$('dEd').hidden=true;dSel=null;drawAll()}if((e.key==='Delete'||e.key==='Backspace')&&dSel&&document.activeElement.tagName!=='INPUT'){S.draw=S.draw.filter(z=>z!==dSel);dSel=null;saveD();drawAll();$('dEd').hidden=true}});
+  if(b.id==='dClr'){if(b.dataset.armed){S.draw=[];S.hideAuto=[];dSel=null;saveD();patterns();dirtyNow();$('dEd').hidden=true;b.textContent='Delete all drawings';delete b.dataset.armed}else{b.dataset.armed=1;b.textContent='Tap again to delete all';setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent='Delete all drawings'}},3000)}}});
+addEventListener('keydown',e=>{const inInput=/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if(e.key==='Escape'){setMode(null);$('dEd').hidden=true;dSel=null;dirtyNow()}
+  if((e.key==='Delete'||e.key==='Backspace')&&dSel&&!inInput){S.draw=S.draw.filter(z=>z!==dSel);dSel=null;saveD();dirtyNow();$('dEd').hidden=true}});
+// migrate drawings saved by the previous version
+for(const d of S.draw){if(d.type==='t'&&d.ext!=null&&d.extR==null){d.extR=!!d.ext;delete d.ext}if(!d.w)d.w=2;if(!d.st)d.st='solid'}
 
 // ---------- reset everything ----------
 $('bReset').onclick=e=>{const b=e.currentTarget;
