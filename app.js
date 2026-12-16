@@ -2,7 +2,11 @@
 'use strict';
 const LW=window.LightweightCharts,PT=window.BTCPatterns,$=id=>document.getElementById(id);
 const DAY=864e5,HIST_T0=Date.UTC(2010,6,18),BIN_START=Date.UTC(2017,7,17),G=Date.UTC(2009,0,3);
-const A=-16.456483779094803,B=5.673759833501446,LO=-0.70,BW=(1.22-LO)/9;
+const A=-16.456483779094803,B=5.673759833501446;
+// rainbow band shape (log10 offsets from the trend line): standard = current public rainbow, classic = tighter original-style bands
+const RSHAPE={standard:[-0.70,1.22],classic:[-0.45,0.98]};
+let LO=-0.70,BW=(1.22-LO)/9;
+function setShape(sh){const v=sh&&sh.style==='custom'?[sh.lo,sh.hi]:RSHAPE[(sh&&sh.style)||'standard']||RSHAPE.standard;LO=v[0];BW=(v[1]-v[0])/9}
 const BN=["Fire sale","Strong buy","Accumulate","Still cheap","Fair value","Hold","Heating up","Overheated","Bubble peak"];
 const BC=["#2b59c3","#1fa3c9","#2fb36b","#9ccc3d","#f2d43a","#f5a623","#ef6b2b","#d93a2b","#a3162d"];
 const mid=t=>A+B*Math.log10(Math.max(30,(t-G)/DAY));
@@ -21,8 +25,9 @@ function fitRainbow(){
   const pad=(hi-lo)*0.04;RB={long:false,mid:f,LO:lo-pad,BW:(hi-lo+2*pad)/9,from:t0};
 }
 const N0=()=>{const d=rbDays(S.tf);return d?Math.round(d*DAY/barMs(S.tf)):80};
-const bandTF=(t,p)=>Math.max(0,Math.min(8,Math.floor((Math.log10(p)-RB.mid(t)-RB.LO)/RB.BW)));
-const bandOf=(t,p)=>Math.max(0,Math.min(8,Math.floor((Math.log10(p)-mid(t)-LO)/BW)));
+const bandTFraw=(t,p)=>Math.floor((Math.log10(p)-RB.mid(t)-RB.LO)/RB.BW),bandTF=(t,p)=>Math.max(0,Math.min(8,bandTFraw(t,p)));
+const bandRaw=(t,p)=>Math.floor((Math.log10(p)-mid(t)-LO)/BW),bandOf=(t,p)=>Math.max(0,Math.min(8,bandRaw(t,p)));
+const bandName=(t,p,raw)=>raw<0?'Below the rainbow':raw>8?'Above the rainbow':BN[raw];
 const HOSTS=['https://data-api.binance.vision','https://api.binance.com','https://api1.binance.com'];
 const TF={'1h':{api:'1h',ms:36e5,init:160},'4h':{api:'4h',ms:144e5,init:160},'8h':{api:'8h',ms:288e5,init:150},'12h':{api:'12h',ms:432e5,init:150},
   '1D':{agg:'D',init:300},'1W':{agg:'W',init:220},'1M':{agg:'M',init:1e4},'3M':{agg:'Q',init:1e4}};
@@ -47,7 +52,8 @@ const SPEC={
  pi:[{id:'pi111',k:'d',p:111,m:1,col:'#ff9f43',w:2},{id:'pi350',k:'d',p:350,m:2,col:'#2ecc71',w:2}],
  halv:[{id:'halv',k:'mark',col:'#f5a623',nm:'Halving markers'}]};
 const S={rbWin:{},draw:[],hideAuto:[],rainMode:'auto',sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1,flag:1,pennant:1,cup:1,rect:1,diamond:1},pcfg:{}};
-try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{};if(s.rainMode)S.rainMode=s.rainMode;S.rbWin=s.rbWin||{};S.draw=Array.isArray(s.draw)?s.draw:[];S.hideAuto=Array.isArray(s.hideAuto)?s.hideAuto:[];S.pcfg=s.pcfg||{}}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{};if(s.rainMode)S.rainMode=s.rainMode;S.rbWin=s.rbWin||{};S.draw=Array.isArray(s.draw)?s.draw:[];S.hideAuto=Array.isArray(s.hideAuto)?s.hideAuto:[];S.pcfg=s.pcfg||{};if(s.rbShape)S.rbShape=s.rbShape}catch(e){}
+if(!S.rbShape)S.rbShape={style:'standard',lo:-0.70,hi:1.22};setShape(S.rbShape);
 S.theme='dark';try{const _s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');S.liq=[0,1,2].includes(_s.liq)?_s.liq:0;const t=_s.theme;if(t==='light'||t==='dark'||t==='auto')S.theme=t}catch(e){}
 const saveS=()=>{try{localStorage.setItem('btcapp.v1',JSON.stringify(S,(k,v)=>k[0]==='_'?undefined:v))}catch(e){console.warn('save failed',e)}};
 const sp=id=>{for(const g in SPEC)for(const x of SPEC[g])if(x.id===id)return{...x,...(S.sty[id]||{})};return null};
@@ -226,12 +232,12 @@ function onRange(r){
 function legend(param){
   if(!bars.length){$('lg').innerHTML='';return}
   let i=bars.length-1;if(param&&param.time!=null&&idx.has(param.time))i=idx.get(param.time);
-  const b=bars[i],pc=i?bars[i-1].c:b.o,ch=(b.c/pc-1)*100,bi=RB.long||b.t>=RB.from?bandTF(b.t,b.c):-1;
+  const b=bars[i],pc=i?bars[i-1].c:b.o,ch=(b.c/pc-1)*100,bi=RB.long||b.t>=RB.from?bandTF(b.t,b.c):-1,bir=bi>=0?bandTFraw(b.t,b.c):0,bnm=bir<0?'Below the rainbow':bir>8?'Above the rainbow':BN[bi];
   const r=rs&&param&&param.seriesData?param.seriesData.get(rs):null;
   $('lg').innerHTML=`<b>BTC/USDT · ${esc(S.tf)}</b> <span style="color:var(--mut)">${esc(fmtT(sec(b.t),isIntra(S.tf)))}</span><br>`+
     (b.s?`C <b>${esc(fmt(b.c))}</b> `:`O ${esc(fmt(b.o))} H ${esc(fmt(b.h))} L ${esc(fmt(b.l))} C <b>${esc(fmt(b.c))}</b> `)+
     `<span style="color:${ch>=0?'var(--up)':'var(--dn)'}">${ch>=0?'+':''}${ch.toFixed(2)}%</span>`+(b.v?` · Vol ${esc(fmtV(b.v))}`:'')+
-    (S.ind.rain&&bi>=0?`<br>${RB.long?'Long-term trend':S.tf+' channel mid'} ${esc(fmt(10**RB.mid(b.t)))} · <span class="bd" style="background:${BC[bi]}">${esc(BN[bi])}</span>`:'<br>')+(modelText(b.t,b.c)?' '+esc(modelText(b.t,b.c)):'')+legKey(param,i)+(r&&r.value!=null?` · RSI ${r.value.toFixed(1)}`:'');
+    (S.ind.rain&&bi>=0?`<br>${RB.long?'Long-term trend':S.tf+' channel mid'} ${esc(fmt(10**RB.mid(b.t)))} · <span class="bd" style="background:${bir<0||bir>8?'#555':BC[bi]}">${esc(bnm)}</span>`:'<br>')+(modelText(b.t,b.c)?' '+esc(modelText(b.t,b.c)):'')+legKey(param,i)+(r&&r.value!=null?` · RSI ${r.value.toFixed(1)}`:'');
 }
 function legKey(param,i){
   if(!LEG.length)return'';const t=sec(bars[i].t);
@@ -296,7 +302,11 @@ function rowHTML(k,name,on,g){
   if(k==='bear')name='Bear-market lines ('+SPEC.bear.map(d=>sp(d.id).p).join(' / ')+'-week)';
   if(k==='w200')name=sp('w200').p+'-week MA';
   if(k==='rain'){name='Rainbow bands';const ed2=`<button class="ed" data-e="rain" aria-expanded="${openEd==='rain'}" aria-label="Rainbow settings">✎</button>`;
-    const body2=openEd==='rain'?`<div class="edp"><span class="note2">Days of history each timeframe's rainbow is fitted to. Leave empty for the long-term Bitcoin rainbow.</span>`+
+    const sh=S.rbShape,pct=v=>Math.round((10**v-1)*100);
+    const body2=openEd==='rain'?`<div class="edp"><span class="note2"><b>Long-term band shape</b> (1W / 1M / 3M). Charts online use different versions – this changes where the bands sit, not the trend line.</span>
+      <div class="el" style="grid-template-columns:1fr"><select data-rs="1">${[['standard','Standard (wide, current public rainbow)'],['classic','Classic (tighter, original-style)'],['custom','Custom']].map(([v,l])=>`<option value="${v}" ${sh.style===v?'selected':''}>${l}</option>`).join('')}</select></div>
+      ${sh.style==='custom'?`<div class="el" style="grid-template-columns:1fr 90px"><span>Bottom of rainbow, % vs trend</span><input type="number" step="1" min="-95" max="-1" data-rl="lo" value="${pct(sh.lo)}"></div><div class="el" style="grid-template-columns:1fr 90px"><span>Top of rainbow, % vs trend</span><input type="number" step="10" min="10" max="10000" data-rl="hi" value="${pct(sh.hi)}"></div>`:`<span class="note2">Bottom ${pct(LO)}% · top +${pct(LO+9*BW)}% vs trend</span>`}
+      <span class="note2" style="margin-top:8px"><b>Days</b> of history each timeframe's rainbow is fitted to. Leave empty for the long-term Bitcoin rainbow.</span>`+
       Object.keys(TF).map(tf=>`<div class="el" style="grid-template-columns:44px 1fr"><b>${tf}</b><label><input type="number" min="5" max="6000" step="1" data-rw="${tf}" value="${rbDays(tf)||''}" placeholder="long-term"> days</label></div>`).join('')+
       `<button class="rst" data-rr="1">Reset rainbow to default</button></div>`:'';
     return`<div class="lr"><label><input type="checkbox" data-g="rain" ${on?'checked':''}><span class="sws">${sws}</span><span>${esc(name)}</span></label>${ed2}</div>${body2}`}
@@ -314,6 +324,8 @@ function panelLines(){
 }
 for(const id of ['ti','tm']){const el=$(id);
   el.addEventListener('change',e=>{const t=e.target;
+    if(t.dataset.rs){const st=t.value;S.rbShape=st==='custom'?{style:'custom',lo:LO,hi:LO+9*BW}:{style:st,lo:RSHAPE[st][0],hi:RSHAPE[st][1]};setShape(S.rbShape);saveS();rebuild();return}
+    if(t.dataset.rl){const v=+t.value;if(!isFinite(v))return;const sh={...S.rbShape};if(t.dataset.rl==='lo'){if(!(v>-95&&v<0))return;sh.lo=Math.log10(1+v/100)}else{if(!(v>0))return;sh.hi=Math.log10(1+v/100)}if(sh.hi-sh.lo<0.2)return;S.rbShape=sh;setShape(sh);saveS();rebuild();return}
     if(t.dataset.rw){const v=t.value.trim()===''?0:Math.round(+t.value);if(v&&!(v>=5&&v<=6000))return;S.rbWin[t.dataset.rw]=v;saveS();rebuild();return}
     if(t.dataset.g){const k=t.dataset.g;if(id==='ti'||k==='rain')S.ind[k]=t.checked?1:0;else S.mod[k]=t.checked?1:0;saveS();rebuild();return}
     if(t.dataset.id){const o=S.sty[t.dataset.id]||(S.sty[t.dataset.id]={});const f=t.dataset.f;
@@ -321,7 +333,7 @@ for(const id of ['ti','tm']){const el=$(id);
       saveS();rebuild()}});
   el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
     if(b.dataset.e){openEd=openEd===b.dataset.e?null:b.dataset.e;panelLines()}
-    if(b.dataset.rr){S.rbWin={};saveS();rebuild();return}
+    if(b.dataset.rr){S.rbWin={};S.rbShape={style:'standard',lo:-0.70,hi:1.22};setShape(S.rbShape);saveS();rebuild();return}
     if(b.dataset.r){for(const d of SPEC[b.dataset.r])delete S.sty[d.id];saveS();rebuild()}});
 }
 panelLines();
@@ -480,8 +492,8 @@ async function buildSnap(){
     const out=[];
     out.push(`BTC Chart snapshot – ${now.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`);
     out.push(`Source: ${live?'Binance BTC/USDT live':'saved data (offline)'}. Price ${fmt(lp)}, today ${((lp/pc-1)*100).toFixed(2)}%.`);
-    const bi=bandOf(d[d.length-1].t,lp),tv=10**mid(d[d.length-1].t);
-    out.push(`Rainbow: "${BN[bi]}" band, trend line ${fmt(tv)} (${((lp/tv-1)*100).toFixed(0)}% vs trend).`);
+    const bi=bandRaw(d[d.length-1].t,lp),tv=10**mid(d[d.length-1].t);
+    out.push(`Rainbow (${(S.rbShape&&S.rbShape.style)||'standard'} bands): "${bandName(0,0,bi)}", trend line ${fmt(tv)} (${((lp/tv-1)*100).toFixed(0)}% vs trend).`);
     {const t=d[d.length-1].t,m=modelAt(t),lo=plAt(t,PLS),hi=plAt(t,PLT);
      out.push(`Models: power-law corridor ${fmt(lo)}–${fmt(hi)} (price at ${Math.round(100*Math.log(lp/lo)/Math.log(hi/lo))}% of it) · weekly-close MAs 200W ${fmt(m.w200)} / 300W ${fmt(m.w300)} / 400W ${fmt(m.w400)} (price ${lp>=m.w300?'above':'below'} 300W, ${lp>=m.w400?'above':'below'} 400W) · Mayer Multiple ${(lp/m.s200).toFixed(2)} · price/350D ${(lp/m.s350).toFixed(2)} · Pi Cycle gap ${((m.s111/(2*m.s350)-1)*100).toFixed(0)}% (top signal at 0%).`)}
     for(const tf of Object.keys(TF)){
@@ -684,7 +696,7 @@ for(const d of S.draw){if(d.type==='t'&&d.ext!=null&&d.extR==null){d.extR=!!d.ex
 $('bReset').onclick=e=>{const b=e.currentTarget;
   if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Tap again to reset all settings';setTimeout(()=>{if(b.dataset.armed){delete b.dataset.armed;b.textContent='Reset all to defaults'}},4000);return}
   delete b.dataset.armed;b.textContent='Reset all to defaults';
-  Object.assign(S,{log:true,hist:0,rainMode:'auto',rbWin:{},sty:{},hideAuto:[],mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1,flag:1,pennant:1,cup:1,rect:1,diamond:1},pcfg:{}});
+  Object.assign(S,{log:true,hist:0,rainMode:'auto',rbWin:{},rbShape:{style:'standard',lo:-0.70,hi:1.22},sty:{},hideAuto:[],mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1,flag:1,pennant:1,cup:1,rect:1,diamond:1},pcfg:{}});setShape(S.rbShape);
   saveS();$('bLog').setAttribute('aria-pressed',true);renderPat();$('hist').checked=false;
   rebuild();view();setAutoY(true)};
 
