@@ -44,7 +44,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #bar::-webkit-scrollbar{display:none}
 #bar button{min-height:40px;min-width:40px;padding:0 9px;border-radius:6px;font-weight:600;color:var(--mut);flex:none}
 #bar button[aria-pressed=true]{color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
-#bar .sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex:none}
+#bar .sep{width:1px;height:22px;background:var(--line);margin:0 6px;flex:none}@media(max-width:760px){#bar{flex-wrap:wrap;overflow-x:visible;row-gap:2px}#bar .sep{flex-basis:100%;height:0;margin:0}#bar button{min-height:36px;padding:0 8px}}
 </style>
 <nav id="bar" aria-label="Chart controls">
 <span id="tfs" style="display:contents"></span><span class="sep"></span>
