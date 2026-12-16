@@ -703,15 +703,21 @@ $('bReset').onclick=e=>{const b=e.currentTarget;
   try{hist=JSON.parse(localStorage.getItem(LK)||'[]').filter(s=>Date.now()-s.t<KEEP)}catch(e){hist=[]}
   if(S.liq==null)S.liq=0;
   async function getJ(u){for(const h of HOSTS){try{const r=await fetch(h+u,{cache:'no-store'});if(r.ok)return await r.json()}catch(e){}}return null}
+  let near=null,deep=null,deepT=0,nearSrc='',deepSrc='';
+  const pj=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  const conv=(b,lo,hi)=>{const bi=[],as=[];if(b){for(const x of b.bids){const p=+x[0];if(p>lo)bi.push([p,p*+x[1]])}for(const x of b.asks){const p=+x[0];if(p<hi)as.push([p,p*+x[1]])}}return[bi,as]};
   async function load(){if(busy||!S.liq||document.hidden)return;busy=true;try{
-    const [sp,fu]=await Promise.all([getJ('/api/v3/depth?symbol=BTCUSDT&limit=5000'),
-      fetch('https://fapi.binance.com/fapi/v1/depth?symbol=BTCUSDT&limit=1000',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)]);
-    if(!sp&&!fu){setLqMsg('Order book not reachable right now');return}
-    const bids=[],asks=[];for(const b of [sp,fu])if(b){for(const [p,q] of b.bids)bids.push([+p,+p*+q]);for(const [p,q] of b.asks)asks.push([+p,+p*+q])}
-    book={bids,asks,src:(sp?'Binance spot':'')+(sp&&fu?' + ':'')+(fu?'futures':'')};bookT=Date.now();setLqMsg('');
+    const px=bars.length?bars[bars.length-1].c:0,lo=px*.25,hi=px*4,wantDeep=Date.now()-deepT>60e3;
+    const [sp,fu,cb,bs]=await Promise.all([getJ('/api/v3/depth?symbol=BTCUSDT&limit=5000'),pj('https://fapi.binance.com/fapi/v1/depth?symbol=BTCUSDT&limit=1000'),
+      wantDeep?pj('https://api.exchange.coinbase.com/products/BTC-USD/book?level=2'):null,wantDeep?pj('https://www.bitstamp.net/api/v2/order_book/btcusd/'):null]);
+    if(sp||fu){const a=conv(sp,lo,hi),b=conv(fu,lo,hi);near={bids:a[0].concat(b[0]),asks:a[1].concat(b[1])};nearSrc=[sp&&'Binance',fu&&'Binance futures'].filter(Boolean).join(' + ')}
+    if(cb||bs){const a=conv(cb,lo,hi),b=conv(bs,lo,hi);deep={bids:a[0].concat(b[0]),asks:a[1].concat(b[1])};deepT=Date.now();deepSrc=[cb&&'Coinbase',bs&&'Bitstamp'].filter(Boolean).join(' + ')+' (full book)'}
+    if(!near&&!deep){setLqMsg('Order book not reachable right now');return}
+    const bids=[...(near?near.bids:[]),...(deep?deep.bids:[])],asks=[...(near?near.asks:[]),...(deep?deep.asks:[])];
+    book={bids,asks,src:[nearSrc,deepSrc].filter(Boolean).join(' + ')};bookT=Date.now();setLqMsg('');
     // snapshot for the heatmap, once a minute
     if(!hist.length||bookT-hist[hist.length-1].t>=55e3){const m=new Map();for(const [p,u] of bids.concat(asks)){const k=Math.round(Math.log(p)/STEP);m.set(k,(m.get(k)||0)+u)}
-      const top=[...m].sort((a,b)=>b[1]-a[1]).slice(0,100).map(([k,u])=>[k,Math.round(u)]);hist.push({t:bookT,b:top});
+      const top=[...m].sort((a,b)=>b[1]-a[1]).slice(0,160).map(([k,u])=>[k,Math.round(u)]);hist.push({t:bookT,b:top});
       hist=hist.filter(s=>bookT-s.t<KEEP);try{localStorage.setItem(LK,JSON.stringify(hist))}catch(e){hist=hist.slice(-120)}}
     lsig='';}finally{busy=false}}
   function setLqMsg(t){const b=$('bLiq');if(b)b.title=t||'Liquidity: live order book (right) and resting orders over time (heatmap). Click to change.'}
@@ -731,14 +737,14 @@ $('bReset').onclick=e=>{const b=e.currentTarget;
     // depth profile on the right edge
     if(book){const RH=4,rows=new Map(),px=bars[bars.length-1].c;let mx=0;
       for(const [side,arr] of [['b',book.bids],['a',book.asks]])for(const [p,u] of arr){const y=py(p);if(y==null||y<0||y>G.ph)continue;const r=Math.floor(y/RH),key=side+r,o=rows.get(key)||{side,r,u:0,p:0};o.u+=u;o.p=p;rows.set(key,o);if(o.u>mx)mx=o.u}
-      const L=G.pw*.34,list=[...rows.values()];
-      for(const o of list){const w=Math.max(1,L*o.u/mx);const gr=g.createLinearGradient(G.pw-w,0,G.pw,0),col=o.side==='b'?'38,166,154':'239,83,80';gr.addColorStop(0,`rgba(${col},.95)`);gr.addColorStop(1,`rgba(${col},.25)`);g.fillStyle=gr;g.fillRect(G.pw-w,o.r*RH,w,RH-1)}
+      const L=G.pw*.34,list=[...rows.values()];let tb=0,ta=0;for(const o of list)o.side==='b'?tb+=o.u:ta+=o.u;
+      for(const o of list){const w=Math.max(1,L*Math.sqrt(o.u/mx));const gr=g.createLinearGradient(G.pw-w,0,G.pw,0),col=o.side==='b'?'38,166,154':'239,83,80';gr.addColorStop(0,`rgba(${col},.95)`);gr.addColorStop(1,`rgba(${col},.25)`);g.fillStyle=gr;g.fillRect(G.pw-w,o.r*RH,w,RH-1)}
       g.font='600 11px system-ui,sans-serif';g.textBaseline='middle';const usedY=[],nLab=G.pw<500?2:3;
       for(const side of ['b','a']){const top=list.filter(o=>o.side===side).sort((a,b)=>b.u-a.u);let k=0;
-        for(const o of top){if(k>=nLab)break;const w=L*o.u/mx,y=o.r*RH+RH/2;if(usedY.some(v=>Math.abs(v-y)<17))continue;usedY.push(y);k++;const t='$'+money(o.u)+' @ '+fmt(o.p).replace('$','');const tw=g.measureText(t).width,lx=Math.max(4,G.pw-w-tw-8);g.fillStyle=P.bg;g.globalAlpha=.85;g.fillRect(lx-3,y-8,tw+6,16);g.globalAlpha=1;g.fillStyle=side==='b'?'#26a69a':'#ef5350';g.fillText(t,lx,y);
+        for(const o of top){if(k>=nLab)break;const w=L*Math.sqrt(o.u/mx),y=o.r*RH+RH/2;if(usedY.some(v=>Math.abs(v-y)<17))continue;usedY.push(y);k++;const t='$'+money(o.u)+' @ '+fmt(o.p).replace('$','');const tw=g.measureText(t).width,lx=Math.max(4,G.pw-w-tw-8);g.fillStyle=P.bg;g.globalAlpha=.85;g.fillRect(lx-3,y-8,tw+6,16);g.globalAlpha=1;g.fillStyle=side==='b'?'#26a69a':'#ef5350';g.fillText(t,lx,y);
           g.save();g.strokeStyle=side==='b'?'#26a69a':'#ef5350';g.globalAlpha=.5;g.setLineDash([3,4]);g.beginPath();g.moveTo(0,y);g.lineTo(G.pw-w,y);g.stroke();g.restore()}}
       g.fillStyle=P.mut;g.font='10px system-ui,sans-serif';g.textBaseline='bottom';const age=Math.round((Date.now()-bookT)/1000);
-      g.textAlign='left';g.fillText((G.pw<500?'':'Order book · ')+book.src+' · '+age+'s ago'+(S.liq===2?' · heatmap: last '+Math.max(1,Math.round(hist.length))+' min':''),Math.max(4,G.pw-330),G.ph-4)}
+      g.textAlign='left';g.fillText('On screen: bids $'+money(tb)+' · asks $'+money(ta)+' · '+(G.pw<500?'':book.src+' · ')+age+'s ago'+(S.liq===2?' · heatmap: last '+Math.max(1,Math.round(hist.length))+' min':''),4,G.ph-4)}
     g.restore()}
   (function loop(){try{if(chart&&cs&&bars.length){const r=chart.timeScale().getVisibleLogicalRange(),p=bars[bars.length-1].c,ns=S.liq+','+bookT+','+(r?r.from.toFixed(3)+','+r.to.toFixed(3):'')+','+py(p)+','+py(p*1.1)+','+$('chart').clientWidth+','+$('chart').clientHeight+','+S.tf+','+Math.floor(Date.now()/5000);
     if(ns!==lsig){lsig=ns;draw()}}}catch(e){}requestAnimationFrame(loop)})();
