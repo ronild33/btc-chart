@@ -48,7 +48,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 </style>
 <nav id="bar" aria-label="Chart controls">
 <span id="tfs" style="display:contents"></span><span class="sep"></span>
-<button id="bDraw" aria-pressed="false" title="Draw your own lines">Draw</button><button id="bRain" aria-pressed="true" title="Show or hide the rainbow bands">Rainbow</button><button id="bLog" aria-pressed="true">Log</button><button id="bAuto" aria-pressed="true" title="Auto-fit the price scale">Auto</button><button id="bFit">Fit</button><button id="bNow">Latest</button><button id="bTheme">☾ Dark</button>
+<button id="bDraw" aria-pressed="false" title="Draw your own lines">Draw</button><button id="bRain" aria-pressed="true" title="Show or hide the rainbow bands">Rainbow</button><button id="bLog" aria-pressed="true">Log</button><button id="bAuto" aria-pressed="true" title="Auto-fit the price scale">Auto</button><button id="bLiq" aria-pressed="false">Liquidity</button><button id="bFit">Fit</button><button id="bNow">Latest</button><button id="bTheme">☾ Dark</button>
 </nav>
 
 <style>
@@ -113,7 +113,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #dMenu button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
 #dHint{position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:7;background:var(--acc);color:#fff;padding:6px 12px;border-radius:16px;font-size:13px}
 #dEd{position:absolute;left:8px;top:112px;z-index:8;width:min(270px,calc(100% - 90px));max-height:calc(100% - 150px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
-#dcv{position:absolute;left:0;top:0;pointer-events:none;z-index:2}
+#dcv{position:absolute;left:0;top:0;pointer-events:none;z-index:2}#lqcv{position:absolute;left:0;top:0;pointer-events:none;z-index:1}
 #dEd .row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}#dEd .row3{display:grid;grid-template-columns:44px 1fr 1fr;gap:6px}#dEd select{min-height:36px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:6px}
 #dEd label{display:grid;gap:3px;color:var(--mut);font-size:12px}#dEd label.ck{display:flex;align-items:center;gap:6px}
 #dEd input:not([type=checkbox]):not([type=color]){min-height:36px;font-size:16px;background:var(--bg2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 8px}

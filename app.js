@@ -48,7 +48,7 @@ const SPEC={
  halv:[{id:'halv',k:'mark',col:'#f5a623',nm:'Halving markers'}]};
 const S={rbWin:{},draw:[],hideAuto:[],rainMode:'auto',sty:{},tf:'1D',log:true,hist:0,mod:{pl:0,bear:0,w200:0,mayer:0,grm:0,pi:0,halv:1},ind:{vol:1,ma:1,rsi:1,rain:1},pat:{sr:1,chan:1,tri:1,wedge:1,dbl:1,hs:1,fib:0,cross:1,div:1,eng:1,ham:1,star:1,flag:1,pennant:1,cup:1,rect:1,diamond:1},pcfg:{}};
 try{const s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');if(s.tf&&TF[s.tf])S.tf=s.tf;if(typeof s.log==='boolean')S.log=s.log;S.hist=s.hist?1:0;Object.assign(S.ind,s.ind||{});Object.assign(S.pat,s.pat||{});Object.assign(S.mod,s.mod||{});S.sty=s.sty||{};if(s.rainMode)S.rainMode=s.rainMode;S.rbWin=s.rbWin||{};S.draw=Array.isArray(s.draw)?s.draw:[];S.hideAuto=Array.isArray(s.hideAuto)?s.hideAuto:[];S.pcfg=s.pcfg||{}}catch(e){}
-S.theme='dark';try{const t=JSON.parse(localStorage.getItem('btcapp.v1')||'{}').theme;if(t==='light'||t==='dark'||t==='auto')S.theme=t}catch(e){}
+S.theme='dark';try{const _s=JSON.parse(localStorage.getItem('btcapp.v1')||'{}');S.liq=[0,1,2].includes(_s.liq)?_s.liq:0;const t=_s.theme;if(t==='light'||t==='dark'||t==='auto')S.theme=t}catch(e){}
 const saveS=()=>{try{localStorage.setItem('btcapp.v1',JSON.stringify(S,(k,v)=>k[0]==='_'?undefined:v))}catch(e){console.warn('save failed',e)}};
 const sp=id=>{for(const g in SPEC)for(const x of SPEC[g])if(x.id===id)return{...x,...(S.sty[id]||{})};return null};
 const UN=()=>({'1h':'hour','4h':'4-hour','8h':'8-hour','12h':'12-hour','1D':'day','1W':'week','1M':'month','3M':'quarter'}[S.tf]);
@@ -694,5 +694,56 @@ $('bReset').onclick=e=>{const b=e.currentTarget;
   await loadDaily();msg('');
   if(isIntra(S.tf))await setTf(S.tf);else{setData();view()}
   setTimeout(()=>buildSnap().catch(()=>{}),1500);loadAlerts();
+})();
+
+// ===== Liquidity: live order-book depth (profile on the right) + heatmap of resting orders over time =====
+(function(){
+  const lc=document.createElement('canvas');lc.id='lqcv';$('chart').appendChild(lc);
+  let book=null,bookT=0,busy=false,lsig='',hist=[];const LK='btcapp.liqh',STEP=Math.log(1.001),KEEP=6*3600e3;
+  try{hist=JSON.parse(localStorage.getItem(LK)||'[]').filter(s=>Date.now()-s.t<KEEP)}catch(e){hist=[]}
+  if(S.liq==null)S.liq=0;
+  async function getJ(u){for(const h of HOSTS){try{const r=await fetch(h+u,{cache:'no-store'});if(r.ok)return await r.json()}catch(e){}}return null}
+  async function load(){if(busy||!S.liq||document.hidden)return;busy=true;try{
+    const [sp,fu]=await Promise.all([getJ('/api/v3/depth?symbol=BTCUSDT&limit=5000'),
+      fetch('https://fapi.binance.com/fapi/v1/depth?symbol=BTCUSDT&limit=1000',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)]);
+    if(!sp&&!fu){setLqMsg('Order book not reachable right now');return}
+    const bids=[],asks=[];for(const b of [sp,fu])if(b){for(const [p,q] of b.bids)bids.push([+p,+p*+q]);for(const [p,q] of b.asks)asks.push([+p,+p*+q])}
+    book={bids,asks,src:(sp?'Binance spot':'')+(sp&&fu?' + ':'')+(fu?'futures':'')};bookT=Date.now();setLqMsg('');
+    // snapshot for the heatmap, once a minute
+    if(!hist.length||bookT-hist[hist.length-1].t>=55e3){const m=new Map();for(const [p,u] of bids.concat(asks)){const k=Math.round(Math.log(p)/STEP);m.set(k,(m.get(k)||0)+u)}
+      const top=[...m].sort((a,b)=>b[1]-a[1]).slice(0,100).map(([k,u])=>[k,Math.round(u)]);hist.push({t:bookT,b:top});
+      hist=hist.filter(s=>bookT-s.t<KEEP);try{localStorage.setItem(LK,JSON.stringify(hist))}catch(e){hist=hist.slice(-120)}}
+    lsig='';}finally{busy=false}}
+  function setLqMsg(t){const b=$('bLiq');if(b)b.title=t||'Liquidity: live order book (right) and resting orders over time (heatmap). Click to change.'}
+  const money=u=>u>=1e9?(u/1e9).toFixed(2)+'B':u>=1e6?(u/1e6).toFixed(2)+'M':(u/1e3).toFixed(0)+'K';
+  function heat(v){// 0..1 -> dark purple .. yellow
+    const s=[[40,20,90],[120,40,160],[220,70,120],[250,170,40],[255,240,120]],x=Math.min(.999,Math.max(0,v))*(s.length-1),i=Math.floor(x),f=x-i,a=s[i],b=s[i+1];
+    return `rgb(${a.map((c,j)=>Math.round(c+(b[j]-c)*f)).join(',')})`}
+  function draw(){const G=geo(),dpr=devicePixelRatio||1;if(lc.width!==Math.round(G.w*dpr)||lc.height!==Math.round(G.h*dpr)){lc.width=Math.round(G.w*dpr);lc.height=Math.round(G.h*dpr);lc.style.width=G.w+'px';lc.style.height=G.h+'px'}
+    const g=lc.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,G.w,G.h);if(!S.liq||!cs||!bars.length)return;
+    g.save();g.beginPath();g.rect(0,0,G.pw,G.ph);g.clip();const P=pal();
+    // heatmap (mode 2 = profile + heatmap)
+    if(S.liq===2&&hist.length){let mx=0;for(const s of hist)for(const [,u] of s.b)if(u>mx)mx=u;
+      for(let i=0;i<hist.length;i++){const s=hist[i],x0=tx(s.t),x1=tx(i+1<hist.length?hist[i+1].t:Date.now());if(x0==null||x1==null||x1<0||x0>G.pw)continue;const w=Math.max(1,x1-x0);
+        for(const [k,u] of s.b){const pa=Math.exp(k*STEP-STEP/2),pb=Math.exp(k*STEP+STEP/2),ya=py(pa),yb=py(pb);if(ya==null||yb==null)continue;const v=Math.sqrt(u/mx);if(v<.12)continue;
+          g.globalAlpha=.25+.6*v;g.fillStyle=heat(v);g.fillRect(x0,Math.min(ya,yb),w,Math.max(1.5,Math.abs(ya-yb)))}}
+      g.globalAlpha=1}
+    // depth profile on the right edge
+    if(book){const RH=4,rows=new Map(),px=bars[bars.length-1].c;let mx=0;
+      for(const [side,arr] of [['b',book.bids],['a',book.asks]])for(const [p,u] of arr){const y=py(p);if(y==null||y<0||y>G.ph)continue;const r=Math.floor(y/RH),key=side+r,o=rows.get(key)||{side,r,u:0,p:0};o.u+=u;o.p=p;rows.set(key,o);if(o.u>mx)mx=o.u}
+      const L=G.pw*.34,list=[...rows.values()];
+      for(const o of list){const w=Math.max(1,L*o.u/mx);const gr=g.createLinearGradient(G.pw-w,0,G.pw,0),col=o.side==='b'?'38,166,154':'239,83,80';gr.addColorStop(0,`rgba(${col},.95)`);gr.addColorStop(1,`rgba(${col},.25)`);g.fillStyle=gr;g.fillRect(G.pw-w,o.r*RH,w,RH-1)}
+      g.font='600 11px system-ui,sans-serif';g.textBaseline='middle';
+      for(const side of ['b','a']){const top=list.filter(o=>o.side===side).sort((a,b)=>b.u-a.u).slice(0,3);
+        for(const o of top){const w=L*o.u/mx,y=o.r*RH+RH/2,t='$'+money(o.u)+' @ '+fmt(o.p).replace('$','');const tw=g.measureText(t).width,lx=Math.max(4,G.pw-w-tw-8);g.fillStyle=P.bg;g.globalAlpha=.85;g.fillRect(lx-3,y-8,tw+6,16);g.globalAlpha=1;g.fillStyle=side==='b'?'#26a69a':'#ef5350';g.fillText(t,lx,y);
+          g.save();g.strokeStyle=side==='b'?'#26a69a':'#ef5350';g.globalAlpha=.5;g.setLineDash([3,4]);g.beginPath();g.moveTo(0,y);g.lineTo(G.pw-w,y);g.stroke();g.restore()}}
+      g.fillStyle=P.mut;g.font='10px system-ui,sans-serif';g.textBaseline='bottom';const age=Math.round((Date.now()-bookT)/1000);
+      g.fillText('Order book · '+book.src+' · '+age+'s ago'+(S.liq===2?' · heatmap: last '+Math.max(1,Math.round(hist.length))+' min':''),G.pw-330,G.ph-4)}
+    g.restore()}
+  (function loop(){try{if(chart&&cs&&bars.length){const r=chart.timeScale().getVisibleLogicalRange(),p=bars[bars.length-1].c,ns=S.liq+','+bookT+','+(r?r.from.toFixed(3)+','+r.to.toFixed(3):'')+','+py(p)+','+py(p*1.1)+','+$('chart').clientWidth+','+$('chart').clientHeight+','+S.tf+','+Math.floor(Date.now()/5000);
+    if(ns!==lsig){lsig=ns;draw()}}}catch(e){}requestAnimationFrame(loop)})();
+  const lbl=()=>{const b=$('bLiq');if(!b)return;b.textContent=S.liq===2?'Liquidity + heatmap':'Liquidity';b.setAttribute('aria-pressed',!!S.liq);setLqMsg('')};
+  $('bLiq').onclick=()=>{S.liq=S.liq===0?1:S.liq===1?2:0;saveS();lbl();lsig='';if(S.liq)load()};
+  lbl();load();setInterval(load,10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 })();
 })();
